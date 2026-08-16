@@ -1,0 +1,373 @@
+/**
+ * Les tests de la liste de dessin.
+ *
+ * Ils ne vérifient pas que le jeu est beau — ils vérifient les cinq promesses
+ * que le contrat fait au rendu, et dont chacune, si elle tombe, replace un
+ * calcul dans le client : pixels entiers, caméra soustraite, tri par couche,
+ * hors-champ écarté, zéro allocation.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { COUCHE, FORME, NB_COUCHES } from './contrat.js';
+import { camXPartie, creerPartie, pas } from './pas.js';
+import { cameraYPx } from './camera.js';
+import { COULEUR, NB_COULEURS } from './palette.js';
+import { CHAMP, ETAT, ecrire, entiteDe, lire } from './joueur.js';
+import { GENRE, SCA, creerEntite, indexDe } from './entites.js';
+import { ARCHETYPE, creerEnnemi, ETAT_FANTASSIN } from './ennemis.js';
+import { SILHOUETTE } from './combat.js';
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, SUB, UN } from './reglages.js';
+import {
+  CAPACITE_DESSIN,
+  MARGE_CHAMP,
+  construireListe,
+  creerListeDessin,
+} from './dessin.js';
+import type { Partition } from './partition.js';
+
+/** Un couloir plat et nu : un sol, aucune mesure. Le décor minimal qui tienne. */
+const PLAT: Partition = {
+  id: 'plat',
+  largeurPx: 1600,
+  decor: {
+    id: 'plat',
+    largeurPx: 1600,
+    hauteurPx: 180,
+    sol: [[0, 1600, 160]],
+    blocs: [],
+    deco: [],
+  },
+  mesures: [],
+} as unknown as Partition;
+
+const RIEN = Int32Array.of(0, 0);
+
+/** Les indices `[début, fin)` d'une couche dans la liste. */
+function bornes(l: ReturnType<typeof creerListeDessin>, c: number): [number, number] {
+  const debut = l.debutCouche[c]!;
+  const fin = c + 1 < NB_COUCHES ? l.debutCouche[c + 1]! : l.nb;
+  return [debut, fin];
+}
+
+describe('la forme de la liste', () => {
+  it('remplit les douze bornes, croissantes, et se referme sur `nb`', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    pas(p, RIEN);
+    construireListe(p, l);
+
+    expect(l.debutCouche.length).toBe(NB_COUCHES);
+    expect(l.debutCouche[0]).toBe(0);
+    for (let c = 1; c < NB_COUCHES; c += 1) {
+      expect(l.debutCouche[c]!, `borne ${c}`).toBeGreaterThanOrEqual(l.debutCouche[c - 1]!);
+    }
+    expect(l.debutCouche[NB_COUCHES - 1]!).toBeLessThanOrEqual(l.nb);
+  });
+
+  it('n’alloue rien : les huit tampons survivent à cent listes', () => {
+    // C'est *la* promesse du contrat. Une liste fraîche par image, c'est
+    // trente-six mille allocations par seconde, et le ramasse-miettes qui va
+    // avec — c'est-à-dire un hoquet de rendu toutes les quelques secondes.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const avant = [l.forme, l.x, l.y, l.largeur, l.hauteur, l.angle, l.couleur, l.alpha];
+    for (let n = 0; n < 100; n += 1) {
+      pas(p, RIEN);
+      construireListe(p, l);
+    }
+    const apres = [l.forme, l.x, l.y, l.largeur, l.hauteur, l.angle, l.couleur, l.alpha];
+    for (let k = 0; k < avant.length; k += 1) expect(apres[k]).toBe(avant[k]);
+  });
+
+  it('remet `nb` à zéro : deux constructions du même état donnent la même liste', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    pas(p, RIEN);
+    construireListe(p, l);
+    const nb = l.nb;
+    const copie = l.x.slice(0, nb);
+    construireListe(p, l);
+    expect(l.nb).toBe(nb);
+    expect(l.x.slice(0, nb)).toEqual(copie);
+  });
+
+  it('reste sous sa capacité sur une image chargée', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    // Vingt ennemis au milieu de l'écran : bien au-delà de ce que la partition
+    // fait jamais tenir dans un cadre.
+    for (let k = 0; k < 20; k += 1) {
+      creerEnnemi(p, ARCHETYPE.FANTASSIN, 40 + k * 12, 160, 0, 1, 0, 0, -1, 3);
+    }
+    pas(p, RIEN);
+    construireListe(p, l);
+    expect(l.nb).toBeGreaterThan(20);
+    expect(l.nb).toBeLessThan(CAPACITE_DESSIN);
+  });
+});
+
+describe('les pixels d’écran', () => {
+  it('n’émet que des entiers, et que des indices de palette valides', () => {
+    const p = creerPartie(PLAT, 7);
+    const l = creerListeDessin();
+    creerEnnemi(p, ARCHETYPE.FANTASSIN, 120, 160, 0, -1, 120, 0, -1, 3);
+    for (let n = 0; n < 30; n += 1) pas(p, RIEN);
+    construireListe(p, l);
+
+    expect(l.nb).toBeGreaterThan(0);
+    for (let i = 0; i < l.nb; i += 1) {
+      expect(Number.isInteger(l.x[i]!)).toBe(true);
+      expect(Number.isInteger(l.y[i]!)).toBe(true);
+      expect(l.largeur[i]!).toBeGreaterThan(0);
+      expect(l.hauteur[i]!).toBeGreaterThan(0);
+      expect(l.angle[i]!).toBeGreaterThanOrEqual(0);
+      expect(l.angle[i]!).toBeLessThan(256);
+      expect(l.couleur[i]!).toBeLessThan(NB_COULEURS);
+      expect(l.forme[i]! === FORME.quad || l.forme[i]! === FORME.disque).toBe(true);
+    }
+  });
+
+  it('soustrait la caméra : le joueur se dessine là où l’écran le montre', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const i = entiteDe(p.joueurs, 0);
+    for (let n = 0; n < 200; n += 1) pas(p, Int32Array.of(1, 0)); // droite tenue
+    construireListe(p, l);
+
+    const xEcran = (p.c.x[i]! >> SUB) - camXPartie(p);
+    const yEcran = (p.c.y[i]! >> SUB) - cameraYPx(p);
+    expect(camXPartie(p)).toBeGreaterThan(0); // la caméra a bien bougé
+
+    const [debut, fin] = bornes(l, COUCHE.joueur);
+    expect(fin).toBeGreaterThan(debut);
+    for (let k = debut; k < fin; k += 1) {
+      // Tout le pantin tient dans sa boîte visuelle autour des pieds.
+      expect(Math.abs(l.x[k]! - xEcran)).toBeLessThanOrEqual(MARGE_CHAMP);
+      expect(Math.abs(l.y[k]! - yEcran)).toBeLessThanOrEqual(MARGE_CHAMP);
+    }
+  });
+
+  it('écarte le hors-champ : un ennemi loin derrière ne coûte pas un sprite', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const id = creerEnnemi(p, ARCHETYPE.FANTASSIN, 1200, 160, 0, -1, 1200, 0, -1, 3);
+    expect(id).toBeGreaterThanOrEqual(0);
+    p.c.etat[indexDe(id)] = ETAT_FANTASSIN.MARCHE;
+    construireListe(p, l);
+    const [debut, fin] = bornes(l, COUCHE.ennemis);
+    expect(fin - debut).toBe(0);
+  });
+
+  it('ne laisse aucune commande entièrement hors du cadre', () => {
+    const p = creerPartie(PLAT, 3);
+    const l = creerListeDessin();
+    creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, -1, 100, 0, -1, 3);
+    for (let n = 0; n < 20; n += 1) pas(p, RIEN);
+    construireListe(p, l);
+    for (let i = 0; i < l.nb; i += 1) {
+      expect(l.x[i]! + l.largeur[i]! + MARGE_CHAMP).toBeGreaterThanOrEqual(0);
+      expect(l.x[i]! - MARGE_CHAMP).toBeLessThanOrEqual(LARGEUR_ECRAN);
+      expect(l.y[i]! + l.hauteur[i]! + MARGE_CHAMP).toBeGreaterThanOrEqual(0);
+      expect(l.y[i]! - MARGE_CHAMP).toBeLessThanOrEqual(HAUTEUR_ECRAN);
+    }
+  });
+});
+
+describe('l’ordre de dessin', () => {
+  it('émet le décor avant les ennemis, les ennemis avant le joueur, ses tueurs après lui', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, -1, 100, 0, -1, 3);
+    const b = indexDe(creerEntite(p, GENRE.TIR_ENNEMI, 60 * UN, 150 * UN));
+    p.c.anim[b] = SILHOUETTE.BALLE_ENNEMIE;
+    p.c.regard[b] = 1;
+    construireListe(p, l);
+
+    expect(l.debutCouche[COUCHE.decor]!).toBeLessThan(l.debutCouche[COUCHE.ennemis]!);
+    expect(l.debutCouche[COUCHE.ennemis]!).toBeLessThan(l.debutCouche[COUCHE.joueur]!);
+    // La règle de lisibilité du contrat : ce qui tue passe au-dessus de ce qui
+    // vit. Dans un jeu où l'on meurt en un coup, ne pas voir la balle est le
+    // seul défaut impardonnable.
+    expect(l.debutCouche[COUCHE.joueur]!).toBeLessThan(l.debutCouche[COUCHE.projectilesEnnemis]!);
+  });
+
+  it('laisse les trois plans de parallaxe vides : leur arrondi appartient au rendu', () => {
+    // Un plan à demi-vitesse d'une caméra déjà arrondie avance de zéro ou de un
+    // selon la parité, et le fond vibre sur place. Le moteur ne peut pas
+    // arrondir pour trois plans à la fois — il ne les émet donc pas.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    construireListe(p, l);
+    for (const c of [COUCHE.fond3, COUCHE.fond2, COUCHE.fond1]) {
+      const [debut, fin] = bornes(l, c);
+      expect(fin - debut, `couche ${c}`).toBe(0);
+    }
+  });
+
+  it('peint le décor en une commande par segment continu, pas une par tuile', () => {
+    // Un sol plein de vingt colonnes visibles fait vingt sprites par ligne si
+    // l'on émet tuile à tuile. La fusion des suites est le seul endroit où elle
+    // peut se faire sans que le rendu ait à décider quoi que ce soit.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    construireListe(p, l);
+    const [debut, fin] = bornes(l, COUCHE.decor);
+    expect(fin - debut).toBeGreaterThan(0);
+    // 320 px de large font vingt colonnes ; les lignes de sol visibles sont peu
+    // nombreuses, et chacune ne coûte qu'une commande.
+    expect(fin - debut).toBeLessThan(LARGEUR_ECRAN / 16);
+    for (let k = debut; k < fin; k += 1) expect(l.largeur[k]!).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe('le miroir', () => {
+  it('nie les x locaux, et ne touche ni aux y ni aux largeurs', () => {
+    // `pose()` ne prend pas la direction : aller à gauche, c'est nier les x
+    // locaux à l'émission. Le test compare les deux émissions autour du pivot
+    // plutôt que de relire une table miroir — il n'en existe pas.
+    const droite = pantin(1);
+    const gauche = pantin(-1);
+    expect(gauche.length).toBe(droite.length);
+    for (let k = 0; k < droite.length; k += 1) {
+      const d = droite[k]!;
+      const g = gauche[k]!;
+      expect(g.y).toBe(d.y);
+      expect(g.largeur).toBe(d.largeur);
+      expect(g.hauteur).toBe(d.hauteur);
+      expect(g.couleur).toBe(d.couleur);
+      // Le pivot est le centre de l'arête haute : c'est *lui* qui se reflète —
+      // **à un pixel près, et pas mieux**. La conversion en pixels est un
+      // plancher, et `⌊−a⌋ = −⌈a⌉` : un miroir exact au pixel est impossible
+      // dès que le point d'attache tombe entre deux pixels. Exiger l'égalité
+      // stricte ici, c'est réclamer un arrondi symétrique — donc `| 0`, donc le
+      // décalage d'un pixel à gauche de l'origine que tout le moteur interdit.
+      expect(Math.abs(g.pivot + d.pivot), `pièce ${k}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  /** Le pantin du joueur, tourné, ramené en coordonnées relatives à ses pieds. */
+  function pantin(sens: number): {
+    pivot: number;
+    y: number;
+    largeur: number;
+    hauteur: number;
+    couleur: number;
+  }[] {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const i = entiteDe(p.joueurs, 0);
+    pas(p, RIEN);
+    ecrire(p.joueurs, CHAMP.SENS, 0, sens);
+    construireListe(p, l);
+    const x0 = (p.c.x[i]! >> SUB) - camXPartie(p);
+    const y0 = (p.c.y[i]! >> SUB) - cameraYPx(p);
+    const [debut, fin] = bornes(l, COUCHE.joueur);
+    const sortie = [];
+    for (let k = debut; k < fin; k += 1) {
+      sortie.push({
+        pivot: l.x[k]! + (l.largeur[k]! >> 1) - x0,
+        y: l.y[k]! - y0,
+        largeur: l.largeur[k]!,
+        hauteur: l.hauteur[k]!,
+        couleur: l.couleur[k]!,
+      });
+    }
+    return sortie;
+  }
+});
+
+describe('ce que la liste dit du jeu', () => {
+  it('fait clignoter le joueur invulnérable, quatre images allumé, quatre éteint', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const i = entiteDe(p.joueurs, 0);
+    pas(p, RIEN);
+    p.c.invulnJusqua[i] = p.s[SCA.numeroImage]! + 120;
+
+    let allumees = 0;
+    let eteintes = 0;
+    for (let n = 0; n < 8; n += 1) {
+      pas(p, RIEN);
+      p.c.invulnJusqua[i] = p.s[SCA.numeroImage]! + 120;
+      construireListe(p, l);
+      const [debut, fin] = bornes(l, COUCHE.joueur);
+      if (fin > debut) allumees += 1;
+      else eteintes += 1;
+    }
+    expect(allumees).toBe(4);
+    expect(eteintes).toBe(4);
+  });
+
+  it('ne dessine pas un emplacement libre', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const avant = (construireListe(p, l), l.nb);
+    const id = creerEntite(p, GENRE.DEBRIS, 40 * UN, 150 * UN);
+    construireListe(p, l);
+    expect(l.nb).toBeGreaterThan(avant);
+    p.c.genre[indexDe(id)] = GENRE.LIBRE;
+    construireListe(p, l);
+    expect(l.nb).toBe(avant);
+  });
+
+  it('donne au joueur les couleurs du joueur, et à l’ennemi celles de l’adversaire', () => {
+    // La convention de camp : le jade est au héros, le rose et le grenat à tout
+    // ce qui peut tuer. Un ennemi en jade est une injustice qu'on ne voit pas.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, -1, 100, 0, -1, 3);
+    pas(p, RIEN);
+    construireListe(p, l);
+
+    const [dj, fj] = bornes(l, COUCHE.joueur);
+    let jade = 0;
+    for (let k = dj; k < fj; k += 1) {
+      if (l.couleur[k] === COULEUR.JADE || l.couleur[k] === COULEUR.JADE_SOMBRE) jade += 1;
+      expect(l.couleur[k]).not.toBe(COULEUR.ROSE);
+      expect(l.couleur[k]).not.toBe(COULEUR.GRENAT);
+    }
+    expect(jade).toBeGreaterThan(0);
+
+    const [de, fe] = bornes(l, COUCHE.ennemis);
+    expect(fe).toBeGreaterThan(de);
+    for (let k = de; k < fe; k += 1) {
+      expect(l.couleur[k]).not.toBe(COULEUR.JADE);
+      expect(l.couleur[k]).not.toBe(COULEUR.JADE_SOMBRE);
+    }
+  });
+
+  it('ne dessine plus un joueur mort qu’une fois : il n’a plus de pantin en réserve', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const i = entiteDe(p.joueurs, 0);
+    pas(p, RIEN);
+    ecrire(p.joueurs, CHAMP.VIES, 0, 0);
+    p.c.etat[i] = ETAT.MORT;
+    construireListe(p, l);
+    const [debut, fin] = bornes(l, COUCHE.joueur);
+    // Il tombe, mais il se dessine encore : un cadavre reste, c'est une règle
+    // de jeu écrite dans `pose.ts` et non un oubli d'émission.
+    expect(fin - debut).toBeGreaterThan(0);
+    expect(lire(p.joueurs, CHAMP.VIES, 0)).toBe(0);
+  });
+});
+
+describe('les canaux ne mentent pas', () => {
+  it('lit la simulation sans jamais l’écrire', () => {
+    // La liste est une **lecture**. Si elle écrivait un seul mot, deux clients
+    // au même état divergeraient selon qu'ils ont dessiné ou non — et le rejeu
+    // d'une partie enregistrée cesserait de valoir quoi que ce soit.
+    const p = creerPartie(PLAT, 5);
+    const l = creerListeDessin();
+    creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, -1, 100, 0, -1, 3);
+    for (let n = 0; n < 40; n += 1) pas(p, RIEN);
+
+    const monde = p.mots.slice();
+    const joueurs = p.joueurs.mots.slice();
+    construireListe(p, l);
+    construireListe(p, l);
+    expect(p.mots).toEqual(monde);
+    expect(p.joueurs.mots).toEqual(joueurs);
+  });
+});

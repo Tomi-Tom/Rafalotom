@@ -1,0 +1,30 @@
+{
+  "name": "rafalotom",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rafalotom — run-and-gun en navigateur, solo",
+  "type": "module",
+  "workspaces": [
+    "packages/engine",
+    "packages/client"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @rafalotom/engine && npm run dev -w @rafalotom/client",
+    "build": "npm run build -w @rafalotom/engine && npm run build -w @rafalotom/client",
+    "test": "npm run test -w @rafalotom/engine",
+    "typecheck": "npm run typecheck -w @rafalotom/engine && npm run typecheck -w @rafalotom/client",
+    "check:purete": "node scripts/check-purete.mjs",
+    "check:transcendantes": "node scripts/check-transcendantes.mjs",
+    "check:reglages": "node scripts/check-reglages.mjs",
+    "check:nom": "node scripts/check-nom.mjs",
+    "check:tick": "node scripts/check-tick.mjs",
+    "check:poids": "node scripts/check-poids.mjs",
+    "check": "npm run typecheck && npm run check:purete && npm run check:transcendantes && npm run check:reglages && npm run check:nom && npm run test && npm run build && npm run check:poids"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,116 @@
+/*
+ * La feuille de style, entière.
+ *
+ * CSS pur, aucun cadre : tout ce que le DOM a à faire ici, c'est tenir un canvas
+ * au milieu de noir et afficher deux voiles. Une dépendance de style coûterait
+ * plus cher en poids de bundle que tout ce fichier ne pèse — et le budget est de
+ * 250 Ko pour le premier écran, PixiJS compris.
+ *
+ * Aucune police n'est chargée : `check:poids` refuse le moindre fichier d'actif
+ * dans `dist`, et une police web serait une requête réseau et 20 Ko pour trois
+ * lignes de texte. On prend celle de la machine.
+ */
+
+:root {
+  color-scheme: dark;
+  /* Le noir du letterboxing. Il n'y a pas de second fond : les bandes autour du
+     canvas sont du décor qu'on refuse d'ajouter, parce qu'elles donneraient à
+     certains joueurs un champ de vision plus large, c'est-à-dire d'autres règles. */
+  --fond: #000;
+  --encre: #f4f4f4;
+  --encre-pale: #94b0c2;
+  --accent: #41a6f6;
+  --pile:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--fond);
+  color: var(--encre);
+  font-family: var(--pile);
+  overflow: hidden;
+  /* Le jeu se joue au clavier : ni sélection accidentelle, ni zoom au double
+     appui, ni rebond de défilement pendant qu'on maintient une direction. */
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.cadre {
+  position: fixed;
+  inset: 0;
+  background: var(--fond);
+}
+
+/*
+ * L'hôte du canvas. Le peintre y pose un canvas en `position: absolute` dont il
+ * calcule lui-même `left`, `top`, `width` et `height` en pixels **entiers** :
+ * d'où le `position: relative` ici, et l'absence de `display: flex`. Un
+ * centrage par `translate(-50%, -50%)` donnerait un demi-pixel CSS dès que la
+ * bande latérale est impaire, et tout le jeu deviendrait flou — le seul défaut
+ * visuel qu'un joueur remarque sans savoir le nommer.
+ */
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ─── Les voiles ─────────────────────────────────────────────────────────── */
+
+.voile {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  border: 0;
+  background: rgb(0 0 0 / 72%);
+  color: var(--encre);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.voile--portrait {
+  background: var(--fond);
+  cursor: default;
+}
+
+.voile__titre {
+  font-size: clamp(1.5rem, 6vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  /* La capitale seule ne suffit pas à faire un titre : c'est l'interlettrage qui
+     le fait, et il coûte une ligne au lieu d'une image. */
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.voile__ligne {
+  font-size: clamp(0.75rem, 2.5vw, 1rem);
+  letter-spacing: 0.08em;
+}
+
+.voile__ligne--pale {
+  color: var(--encre-pale);
+}
+
+/* Le focus reste visible : c'est la seule affordance clavier de la page. */
+.voile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -6px;
+}

@@ -1,0 +1,161 @@
+{
+  "id": "couloir-01",
+  "largeurPx": 5440,
+  "decor": {
+    "id": "decor-01",
+    "largeurPx": 5440,
+    "hauteurPx": 180,
+    "sol": [
+      [0, 1560, 144],
+      [1560, 1608, -1],
+      [1608, 2100, 144],
+      [2100, 2820, 128],
+      [2820, 2868, -1],
+      [2868, 3600, 128],
+      [3600, 4500, 96],
+      [4500, 4560, 128],
+      [4560, 5440, 144]
+    ],
+    "blocs": [
+      [1330, 112, 52, 32],
+      [1900, 112, 60, 32],
+      [3260, 96, 52, 32],
+      [4060, 64, 52, 32],
+      [4180, 64, 52, 32],
+      [5040, 112, 60, 32]
+    ],
+    "deco": [
+      ["poteau", 240, 144],
+      ["poteau", 1020, 144],
+      ["poteau", 1780, 144],
+      ["barils", 860, 144],
+      ["barils", 2260, 128],
+      ["barils", 4820, 144],
+      ["grillage", 1600, 144],
+      ["grillage", 2860, 128],
+      ["antenne", 3300, 96],
+      ["antenne", 4080, 64],
+      ["panneau", 2500, 128],
+      ["panneau", 5200, 144]
+    ]
+  },
+  "mesures": [
+    {
+      "camX": 120,
+      "note": "A - le tout premier, isole, pour lire le telegraphe",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 420,
+      "note": "A - sentinelle : elle ne vient pas a toi",
+      "entrees": [{ "e": "fantassin", "x": "+40", "variante": 3 }]
+    },
+    {
+      "camX": 700,
+      "note": "A - premiere paire, deux telegraphes decales",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "+96", "delai": 40 }
+      ]
+    },
+    {
+      "camX": 996,
+      "note": "B - LE GUETTEUR, seul : lecon de la diagonale",
+      "entrees": [{ "e": "guetteur", "x": 1356, "y": 112 }]
+    },
+    {
+      "camX": 1260,
+      "note": "B - par derriere : se retourner, verrouiller la direction",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite" }]
+    },
+    {
+      "camX": 1480,
+      "note": "B - paire, avec le trou dans le dos",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "+92", "delai": 30 }
+      ]
+    },
+    {
+      "camX": 1700,
+      "note": "C - VERROU 1, court, 2 vagues",
+      "verrou": {
+        "camera": 1700,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+30" },
+              { "e": "fantassin", "x": "-30", "face": "droite" }
+            ]
+          },
+          {
+            "grace": 45,
+            "entrees": [{ "e": "guetteur", "x": 1926, "y": 112, "maitre": true }]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 2600,
+      "note": "D - respiration : reprise, apres le trou",
+      "reprise": true
+    },
+    {
+      "camX": 2900,
+      "note": "E - guetteur haut perche, sur le plateau",
+      "entrees": [{ "e": "guetteur", "x": 3286, "y": 96 }]
+    },
+    {
+      "camX": 3120,
+      "note": "E - pince : un devant, un derriere",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "-40", "face": "droite", "delai": 45 }
+      ]
+    },
+    {
+      "camX": 4000,
+      "note": "F - VERROU 2, 3 vagues, deux perchoirs",
+      "verrou": {
+        "camera": 4000,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+30" },
+              { "e": "fantassin", "x": "-30", "face": "droite" }
+            ]
+          },
+          {
+            "grace": 50,
+            "entrees": [
+              { "e": "guetteur", "x": 4086, "y": 64 },
+              { "e": "fantassin", "x": "+30", "variante": 1 }
+            ]
+          },
+          {
+            "grace": 50,
+            "entrees": [
+              { "e": "guetteur", "x": 4206, "y": 64, "variante": 3, "maitre": true },
+              { "e": "fantassin", "x": "-30", "face": "droite" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 4620,
+      "note": "G - un dernier dans le dos, pendant la descente",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite", "variante": 1 }]
+    },
+    {
+      "camX": 4700,
+      "note": "G - dernier guetteur, sur la caisse finale",
+      "entrees": [{ "e": "guetteur", "x": 5066, "y": 112 }]
+    },
+    {
+      "camX": 5000,
+      "note": "fin du couloir",
+      "fin": true
+    }
+  ]
+}
