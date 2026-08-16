@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "npm run build -w @rafalotom/engine && npm run dev -w @rafalotom/client",
     "build": "npm run build -w @rafalotom/engine && npm run build -w @rafalotom/client",
-    "test": "npm run test -w @rafalotom/engine",
+    "test": "npm run test -w @rafalotom/engine && npm run test -w @rafalotom/client",
     "typecheck": "npm run typecheck -w @rafalotom/engine && npm run typecheck -w @rafalotom/client",
     "check:purete": "node scripts/check-purete.mjs",
     "check:transcendantes": "node scripts/check-transcendantes.mjs",

@@ -31,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FileEvenements, ListeDessin } from '../../engine/src/contrat';
 import { BIT, COUCHE, EVENEMENT, FORME, FRONT, NB_COUCHES } from '../../engine/src/contrat';
 import { IDENTIFIANT, NOM_DU_JEU } from '../../engine/src/nom';
+import { COULEUR } from '../../engine/src/palette';
 import {
   CADENCE_DEBOUT,
   HAUTEUR_ECRAN,
@@ -56,32 +57,42 @@ import { creerPeintre } from './rendu/peintre';
 
 // ─── La palette, par indices ────────────────────────────────────────────────
 //
-// `couleur & 15` choisit la teinte, `couleur >> 4` le niveau d'ombre. On ne
-// nomme jamais une couleur en hexadécimal ici : la palette est engendrée dans le
-// peintre, et le flash blanc n'est qu'un changement d'indice (arbitrage A1).
+// La scène de démonstration nomme ses couleurs avec **celles du moteur**, et
+// jamais autrement. Elle a longtemps compté en « teinte + niveau d'ombre » sur
+// seize teintes de son cru : le moteur, lui, n'en a jamais eu que douze, et les
+// deux numérotations ne se recouvraient pas — l'indice 1 valait « nuit » d'un
+// côté et « blanc » de l'autre. Une maquette qui ment sur la couleur ne sert
+// plus à déboguer l'écran, elle sert à le croire.
+//
+// La convention d'emploi vient de `palette.ts` et elle est respectée ici :
+// 01-04 le décor, 05-07 le joueur, 08-09 l'adversaire, 10-11 les explosions.
 
-const teinte = (t: number, ombre: number): number => (t | (ombre << 4)) & 255;
-
-const C_CIEL = teinte(7, 3);
-const C_FOND3 = teinte(4, 9);
-const C_FOND2 = teinte(4, 6);
-const C_FOND1 = teinte(5, 2);
-const C_SOL = teinte(11, 3);
-const C_HERBE = teinte(12, 1);
-const C_BLOC = teinte(5, 0);
-const C_ENNEMI = teinte(15, 0);
-const C_ENNEMI_OEIL = teinte(14, 0);
-const C_COMBI = teinte(9, 2);
-const C_CASQUE = teinte(9, 0);
-const C_PEAU = teinte(14, 0);
-const C_ARME = teinte(3, 4);
-const C_BALLE = teinte(10, 0);
-const C_TIR_ENNEMI = teinte(15, 0);
-const C_RAMASSABLE = teinte(13, 0);
-const C_EFFET = teinte(14, 0);
-const C_HUD = teinte(2, 0);
-const C_HUD_VIDE = teinte(4, 4);
-const C_FLASH = 1; // l'indice 1 est le blanc : le flash est un indice, pas un `tint`
+const C_CIEL = COULEUR.NUIT;
+/** Les trois plans montent en valeur avec la distance : perspective aérienne. */
+const C_FOND3 = COULEUR.BRUME;
+const C_FOND2 = COULEUR.BASALTE;
+const C_FOND1 = COULEUR.ARDOISE;
+const C_SOL = COULEUR.BASALTE;
+const C_HERBE = COULEUR.ARDOISE;
+const C_BLOC = COULEUR.BASALTE;
+const C_ENNEMI = COULEUR.ROSE;
+const C_ENNEMI_OEIL = COULEUR.GRENAT;
+const C_COMBI = COULEUR.JADE;
+const C_CASQUE = COULEUR.JADE_SOMBRE;
+const C_PEAU = COULEUR.OS;
+const C_ARME = COULEUR.CONTOUR;
+const C_BALLE = COULEUR.OS;
+const C_TIR_ENNEMI = COULEUR.ROSE;
+const C_RAMASSABLE = COULEUR.JAUNE;
+const C_EFFET = COULEUR.ORANGE;
+const C_HUD = COULEUR.OS;
+const C_HUD_VIDE = COULEUR.BASALTE;
+/**
+ * Le flash d'impact : c'est un **changement d'indice**, pas un `tint` — en Pixi
+ * la teinte est un produit et ne sait qu'assombrir (arbitrage A1). `OS` est la
+ * valeur la plus haute des douze, donc le blanc de cette palette.
+ */
+const C_FLASH = COULEUR.OS;
 
 // ─── Les dimensions de la scène ─────────────────────────────────────────────
 
