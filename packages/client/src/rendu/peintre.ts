@@ -197,10 +197,19 @@ class PeintrePixi implements PeintreRendu {
         const l = liste.largeur[i]!;
         const h = liste.hauteur[i]!;
         // Le pivot est le centre de l'arête haute (contrat) : l'ancre vaut donc
-        // (0,5 ; 0) et la position se décale d'une demi-largeur. On prend la
-        // demi-largeur **entière** — un demi-pixel de pivot sur un membre de
-        // pantin ne se voit pas, une position à virgule se voit toujours.
-        s.x = liste.x[i]! + (l >> 1) + dx;
+        // (0,5 ; 0) et la position se décale d'une demi-largeur.
+        //
+        // **La demi-largeur est exacte, pas tronquée.** Elle l'a été (`l >> 1`),
+        // au motif qu'« une position à virgule se voit toujours » — et c'était
+        // l'inverse : avec la troncature, le sprite d'une commande de largeur
+        // impaire s'étend sur `[x − 0,5 ; x + l − 0,5]`, donc son **bord** tombe
+        // à virgule et se retrouve étalé sur deux colonnes à l'échelle ×6. Le
+        // défaut ne se voyait pas sur un pantin, dont les membres sont larges et
+        // tournés ; il crève l'œil sur du texte de 3×5, où les colonnes d'un
+        // pixel constituent l'essentiel du dessin. Avec la demi-largeur exacte,
+        // c'est le **centre** qui tombe à virgule et les deux bords qui tombent
+        // juste — ce qui est le seul des deux qui compte à l'écran.
+        s.x = liste.x[i]! + l / 2 + dx;
         s.y = liste.y[i]! + dy;
         s.width = l;
         s.height = h;

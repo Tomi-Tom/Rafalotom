@@ -114,6 +114,11 @@ const DECOR: Decor = {
 
 const partitionDe = (mesures: readonly Mesure[]): Partition => ({
   id: 'essai',
+  // `titre` et `ordre` sont ce que la carte-menu affiche ; ils n'ont aucun effet
+  // sur le lecteur, mais le schéma les exige — un niveau sans place sur la carte
+  // est un niveau auquel on ne peut pas jouer.
+  titre: 'ESSAI',
+  ordre: 1,
   largeurPx: 2000,
   decor: DECOR,
   mesures,

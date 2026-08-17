@@ -249,7 +249,7 @@ const SURCHARGES_FANTASSIN = Int32Array.of(
   2, PARAM.COOLDOWN, 58,
   3, PARAM.V_AVANT, 0, // sentinelle : elle ne vient pas à toi…
   3, PARAM.V_ARRIERE, 0, // …et elle ne recule pas non plus. « Ne quitte jamais son poste ».
-  3, PARAM.COOLDOWN, 52,
+  3, PARAM.COOLDOWN, 52, // check-reglages: COOLDOWN, une durée en images — rien à voir avec une ancre de caméra
 );
 
 const SURCHARGES_GUETTEUR = Int32Array.of(

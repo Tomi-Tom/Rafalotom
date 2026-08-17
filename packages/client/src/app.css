@@ -115,6 +115,322 @@ body {
   outline-offset: -6px;
 }
 
+/* ─── Le menu de pause ───────────────────────────────────────────────────── */
+
+/*
+ * Il vient au-dessus de tout : au-dessus des commandes tactiles (z-index 1),
+ * au-dessus du pied de page (2), parce qu'il porte sa propre sortie et que deux
+ * liens « quitter » visibles en même temps, dont l'un à moitié caché derrière un
+ * voile, sont un piège plutôt qu'un choix.
+ *
+ * Le fond est plus opaque que celui des autres voiles : on lit ici du texte
+ * dense — huit lignes de touches — et le jeu qui continue de bouger derrière
+ * n'aiderait pas. Il ne bouge d'ailleurs pas : c'est bien une pause.
+ */
+.pause {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 88%);
+  /* Le menu se lit et se clique ; le canvas dessous ne doit rien recevoir. */
+  overflow-y: auto;
+}
+
+.pause__boite {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+  /* `margin: auto` et non `align-items: center` sur le parent : un contenu plus
+     haut que la fenêtre, centré par le flex, voit son *haut* sortir de la zone
+     défilable et devenir inatteignable. La marge automatique, elle, centre sans
+     jamais déborder par le haut. */
+  margin: auto;
+  width: min(30rem, 100%);
+}
+
+.pause__titre {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.1rem, 4vw, 1.6rem);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--accent);
+}
+
+/*
+ * Un seul style pour les boutons et pour le lien de sortie : ils font la même
+ * chose du point de vue du joueur, et les distinguer visuellement suggérerait
+ * que l'un est moins sûr que l'autre.
+ */
+.pause__choix {
+  display: block;
+  width: 100%;
+  padding: 0.65rem 1rem;
+  border: 1px solid rgb(148 176 194 / 35%);
+  background: rgb(65 166 246 / 6%);
+  color: var(--encre);
+  font: inherit;
+  font-size: 0.8125rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.pause__choix:hover,
+.pause__choix:focus-visible {
+  border-color: var(--accent);
+  background: rgb(65 166 246 / 18%);
+  color: var(--accent);
+}
+
+.pause__choix:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Quitter perd la partie en cours : il reste discret jusqu'à ce qu'on le vise. */
+.pause__choix--sortie {
+  border-color: rgb(148 176 194 / 18%);
+  background: none;
+  color: var(--encre-pale);
+}
+
+.pause__rangee {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.pause__pied {
+  margin: 0;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--encre-pale);
+}
+
+/* La zone d'avis garde sa hauteur en permanence : sinon l'apparition du message
+   de conflit décalerait toute la liste au moment précis où on la lit. */
+.pause__avis {
+  min-height: 2.2em;
+  margin: 0;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--accent);
+}
+
+/* ── L'écran des touches ── */
+
+.touches {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 46vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.touches__ligne {
+  display: grid;
+  /* Le nom prend ce qui reste ; les deux touches gardent une largeur fixe, sinon
+     elles danseraient d'une ligne à l'autre au gré de la longueur des libellés. */
+  grid-template-columns: 1fr 6.5rem 6.5rem;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.touches__nom {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--encre-pale);
+}
+
+.touches__touche {
+  padding: 0.45rem 0.3rem;
+  border: 1px solid rgb(148 176 194 / 30%);
+  background: rgb(0 0 0 / 40%);
+  color: var(--encre);
+  font: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+  cursor: pointer;
+  /* Un nom de touche long — « Maj gauche » — ne doit pas élargir la colonne. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.touches__touche:hover,
+.touches__touche:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.touches__touche:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Le clignotement est ce qui dit « j'attends », et il le dit sans une phrase.
+   Sur une case seulement : deux cases qui clignotent, ce serait un bug. */
+.touches__touche.est-en-attente {
+  border-color: var(--accent);
+  background: rgb(65 166 246 / 25%);
+  color: var(--accent);
+  animation: attente 900ms ease-in-out infinite;
+}
+
+@keyframes attente {
+  50% { opacity: 0.35; }
+}
+
+/* ── L'écran du son ── */
+
+.reglage {
+  display: grid;
+  grid-template-columns: 6rem 1fr 3rem;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+}
+
+.reglage__nom {
+  color: var(--encre-pale);
+}
+
+.reglage__valeur {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Le curseur natif, redessiné : `appearance: none` est ce qui rend la piste et
+   la poignée stylables, et il faut alors tout redonner, y compris la taille. */
+.reglage__curseur {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 1.5rem;
+  background: none;
+  cursor: pointer;
+}
+
+.reglage__curseur::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgb(148 176 194 / 40%);
+}
+
+.reglage__curseur::-moz-range-track {
+  height: 2px;
+  background: rgb(148 176 194 / 40%);
+}
+
+.reglage__curseur::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.reglage__curseur::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.reglage__curseur:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Le bouton de pause du pouce ── */
+
+/*
+ * Il n'apparaît que sur un appareil tactile — ailleurs, Échap fait le travail et
+ * un bouton de plus ne ferait qu'encombrer l'image. Il est en haut à droite :
+ * le manche flottant tient les 82 % bas de la moitié gauche, la grappe le coin
+ * bas droit, et la bande haute est la seule qu'aucun pouce ne traverse en
+ * jouant. La cible fait 44 px de côté, ce qui est le minimum tenable au doigt.
+ */
+.bouton-pause {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top));
+  right: calc(4px + env(safe-area-inset-right));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--encre-pale);
+  font: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bouton-pause::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 2px solid rgb(148 176 194 / 45%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 28%);
+}
+
+.bouton-pause:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bouton-pause > span {
+  position: relative;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 90%);
+}
+
+/* Un téléphone en paysage n'offre que 360 px de haut : la liste des touches
+   doit alors défiler, et le menu se resserre pour ne pas déborder. */
+@media (orientation: landscape) and (max-height: 460px) {
+  .pause__boite { gap: 0.35rem; }
+  .pause__titre { margin-bottom: 0.15rem; }
+  .pause__choix { padding: 0.45rem 0.75rem; }
+  .touches { max-height: 38vh; }
+  .touches__ligne { grid-template-columns: 1fr 5.5rem 5.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pause__choix,
+  .touches__touche { transition: none; }
+
+  /* Le repère reste — c'est lui qui dit qu'on attend une touche —, seul le
+     clignotement s'en va. */
+  .touches__touche.est-en-attente { animation: none; }
+}
+
 /* ─── Le pied de page ────────────────────────────────────────────────────── */
 
 /*

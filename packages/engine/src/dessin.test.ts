@@ -10,13 +10,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { COUCHE, FORME, NB_COUCHES } from './contrat.js';
+import { NB_BANDES_CIEL, NB_PLANS, decalPlanX } from './fond.js';
 import { camXPartie, creerPartie, pas } from './pas.js';
 import { cameraYPx } from './camera.js';
 import { COULEUR, NB_COULEURS } from './palette.js';
 import { CHAMP, ETAT, ecrire, entiteDe, lire } from './joueur.js';
 import { GENRE, SCA, creerEntite, indexDe } from './entites.js';
 import { ARCHETYPE, creerEnnemi, ETAT_FANTASSIN } from './ennemis.js';
-import { SILHOUETTE } from './combat.js';
+import { GEL_TOUCHE, SILHOUETTE } from './combat.js';
+import { geler, RALLONGE_FLASH } from './impact.js';
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, SUB, UN } from './reglages.js';
 import {
   CAPACITE_DESSIN,
@@ -123,7 +125,14 @@ describe('les pixels d’écran', () => {
       expect(l.hauteur[i]!).toBeGreaterThan(0);
       expect(l.angle[i]!).toBeGreaterThanOrEqual(0);
       expect(l.angle[i]!).toBeLessThan(256);
-      expect(l.couleur[i]!).toBeLessThan(NB_COULEURS);
+      // `couleur % 12` choisit la teinte, `couleur / 12` le palier d'ombre. Les
+      // paliers sont **réservés au décor** : aucune entité n'est jamais émise à
+      // un palier différent de zéro, et c'est ce qui rend l'écart entité/décor
+      // indestructible par un réglage — assombrir ne peut que l'augmenter.
+      expect(l.couleur[i]!).toBeLessThan(256);
+      if (i >= l.debutCouche[COUCHE.ramassables]!) {
+        expect(l.couleur[i]!, `commande d’entité ${i} à un palier`).toBeLessThan(NB_COULEURS);
+      }
       expect(l.forme[i]! === FORME.quad || l.forme[i]! === FORME.disque).toBe(true);
     }
   });
@@ -192,16 +201,48 @@ describe('l’ordre de dessin', () => {
     expect(l.debutCouche[COUCHE.joueur]!).toBeLessThan(l.debutCouche[COUCHE.projectilesEnnemis]!);
   });
 
-  it('laisse les trois plans de parallaxe vides : leur arrondi appartient au rendu', () => {
-    // Un plan à demi-vitesse d'une caméra déjà arrondie avance de zéro ou de un
-    // selon la parité, et le fond vibre sur place. Le moteur ne peut pas
-    // arrondir pour trois plans à la fois — il ne les émet donc pas.
+  it('remplit les trois couches de fond avec cinq plans, et le ciel avec six bandes', () => {
+    // Elles sortaient **vides**, au motif que l'arrondi appartenait au rendu.
+    // `camera.ts` publie la caméra en Q24.8 avant arrondi : le moteur a tout ce
+    // qu'il faut pour plancher-arrondir plan par plan lui-même, et il le fait.
     const p = creerPartie(PLAT, 1);
     const l = creerListeDessin();
     construireListe(p, l);
+
+    const [dc, fc] = bornes(l, COUCHE.ciel);
+    expect(fc - dc).toBe(NB_BANDES_CIEL);
+
+    let plans = 0;
     for (const c of [COUCHE.fond3, COUCHE.fond2, COUCHE.fond1]) {
       const [debut, fin] = bornes(l, c);
-      expect(fin - debut, `couche ${c}`).toBe(0);
+      expect(fin - debut, `couche ${c}`).toBeGreaterThan(0);
+      plans += fin - debut;
+    }
+    // Six quads de crête, neuf mâts, quatorze dalles, sept haubans, sept
+    // balises : le fond entier tient sous cinquante commandes.
+    expect(plans).toBeGreaterThan(30);
+    expect(plans).toBeLessThanOrEqual(50);
+  });
+
+  it('fait glisser chaque plan à sa propre vitesse, et aucun aussi vite que le sol', () => {
+    // C'est *la* définition de la parallaxe, et elle se lit sur la caméra
+    // réelle : deux plans qui glisseraient du même nombre de pixels seraient un
+    // seul plan dessiné deux fois.
+    const p = creerPartie(PLAT, 1);
+    const depart = p.s[SCA.cameraX]!;
+    for (let n = 0; n < 200; n += 1) pas(p, Int32Array.of(1, 0)); // droite tenue
+    const arrivee = p.s[SCA.cameraX]!;
+    const course = (arrivee >> SUB) - (depart >> SUB);
+    expect(course).toBeGreaterThan(0);
+
+    let precedent = 0;
+    for (let q = 0; q < NB_PLANS; q += 1) {
+      const glisse = decalPlanX(arrivee, q) - decalPlanX(depart, q);
+      expect(glisse, `plan ${q}`).toBeGreaterThan(precedent);
+      // Aucun plan ne suit le sol : un plan au facteur 1 serait un avant-plan,
+      // et un avant-plan cache la balle qui arrive.
+      expect(glisse, `plan ${q}`).toBeLessThan(course);
+      precedent = glisse;
     }
   });
 
@@ -335,6 +376,59 @@ describe('ce que la liste dit du jeu', () => {
       expect(l.couleur[k]).not.toBe(COULEUR.JADE);
       expect(l.couleur[k]).not.toBe(COULEUR.JADE_SOMBRE);
     }
+  });
+
+  it('blanchit l’ennemi touché tant que dure son flash, puis lui rend sa couleur', () => {
+    // Le troisième pied du retour de coup. La secousse dit « quelque chose s'est
+    // passé » et le hitstop dit « maintenant » ; seul le flash dit **sur qui**.
+    // Sans lui, deux des trois balles qu'il faut pour abattre un guetteur ne
+    // désignent personne, et le joueur ne sait pas s'il vise juste.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const id = creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, -1, 100, 0, -1, 3);
+    const e = indexDe(id);
+    pas(p, RIEN);
+    geler(p, e, GEL_TOUCHE);
+    construireListe(p, l);
+
+    const [de, fe] = bornes(l, COUCHE.ennemis);
+    expect(fe).toBeGreaterThan(de);
+    for (let k = de; k < fe; k += 1) expect(l.couleur[k], `pièce ${k}`).toBe(COULEUR.BLANC);
+
+    // Le flash est un état de l'image, pas une propriété de l'ennemi : passé sa
+    // durée, la même entité ressort en rose sans qu'on ait rien à effacer.
+    p.s[SCA.numeroImage] = p.c.gelJusqua[e]! + RALLONGE_FLASH;
+    construireListe(p, l);
+    const [de2, fe2] = bornes(l, COUCHE.ennemis);
+    expect(fe2).toBeGreaterThan(de2);
+    let blanches = 0;
+    for (let k = de2; k < fe2; k += 1) if (l.couleur[k] === COULEUR.BLANC) blanches += 1;
+    expect(blanches).toBe(0);
+  });
+
+  it('fait passer le flash du joueur devant son clignotement', () => {
+    // Le clignotement dit « intouchable », le flash dit « je viens d'être
+    // touché ». Ils durent exactement quatre images tous les deux : laisser le
+    // premier gagner, c'est une mort sur deux sans aucun signal — celles qui
+    // tombent dans la demi-période éteinte.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    const i = entiteDe(p.joueurs, 0);
+    // Une image de la demi-période **éteinte**, celle où le pantin est omis.
+    do pas(p, RIEN);
+    while (((p.s[SCA.numeroImage]! >> 2) & 1) === 0);
+    p.c.invulnJusqua[i] = p.s[SCA.numeroImage]! + 120;
+
+    construireListe(p, l);
+    const [avant, finAvant] = bornes(l, COUCHE.joueur);
+    expect(finAvant - avant).toBe(0);
+
+    p.c.etat[i] = ETAT.TOUCHE;
+    p.c.etatDepuis[i] = p.s[SCA.numeroImage]!;
+    construireListe(p, l);
+    const [debut, fin] = bornes(l, COUCHE.joueur);
+    expect(fin).toBeGreaterThan(debut);
+    for (let k = debut; k < fin; k += 1) expect(l.couleur[k], `pièce ${k}`).toBe(COULEUR.BLANC);
   });
 
   it('ne dessine plus un joueur mort qu’une fois : il n’a plus de pantin en réserve', () => {

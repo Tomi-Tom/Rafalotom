@@ -214,6 +214,16 @@ const MAX_PAIRES = NB_ENTITES;
 const COUCHES_PROJECTILE = COUCHE_COLLISION.TIR_JOUEUR | COUCHE_COLLISION.TIR_ENNEMI;
 
 /**
+ * Hitstop d'une victime blessée mais vivante, en images.
+ *
+ * Il vit **ici**, dans le seul fichier qui sache qu'une boîte vient d'en
+ * toucher une autre — et non dans `impact.ts`, qui importe déjà celui-ci et ne
+ * pourrait donc pas être importé en retour. Le plancher perceptible est de
+ * 1,2 image (20 ms) : deux est le premier chiffre entier qui se sent.
+ */
+export const GEL_TOUCHE = 2;
+
+/**
  * Un croisement bipartite. Renvoie le nombre de paires retenues, laissées
  * lisibles dans `m.paires` pour les tests et le débogage.
  *
@@ -276,6 +286,17 @@ export function croiser(
     if (effet === EFFET.DEGATS) {
       c.pv[t] = c.pv[t]! - c.degats[a]!;
       if (c.pv[t]! <= 0) c.drapeaux[t] = c.drapeaux[t]! | DRAPEAU.MORT;
+      // **Le hitstop de la victime blessée, et non tuée.** `GEL_TOUCHE` était
+      // déclaré, documenté, testé unitairement — et appelé de nulle part : rien
+      // ne se passait quand une balle touchait un guetteur sans l'abattre, ni
+      // arrêt sur image, ni bruit, ni recul. Deux des trois balles nécessaires
+      // à le tuer ne produisaient donc **aucun signal**, et le joueur ne savait
+      // pas s'il visait juste. Deux images, jamais sur le joueur — l'invariant
+      // « le gel d'un joueur vaut toujours zéro » est du contrat, pas du goût.
+      if (c.pv[t]! > 0 && c.genre[t] !== GENRE.JOUEUR) {
+        const jusqua = image + GEL_TOUCHE;
+        if (jusqua > c.gelJusqua[t]!) c.gelJusqua[t] = jusqua;
+      }
       if ((c.couche[a]! & COUCHES_PROJECTILE) !== 0) {
         c.drapeaux[a] = c.drapeaux[a]! | DRAPEAU.MORT;
         c.etat[a] = ETAT_IMPACT_ENTITE;

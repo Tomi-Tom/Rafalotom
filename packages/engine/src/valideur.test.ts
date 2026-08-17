@@ -33,6 +33,8 @@ const MESURES_OK: readonly Mesure[] = [
 
 const REFERENCE: Partition = {
   id: 'essai',
+  titre: 'AVANT POSTE',
+  ordre: 1,
   largeurPx: 1000,
   decor: DECOR,
   mesures: MESURES_OK,

@@ -48,21 +48,57 @@ import { SUB, UN } from './reglages.js';
 
 // ─── Le réglage du retour de coup ───────────────────────────────────────────
 
-/** Hitstop d'une victime blessée mais vivante. */
-export const GEL_TOUCHE = 2;
+/**
+ * Réexport : le hitstop de la victime blessée est **posé et appliqué** par
+ * `combat.ts`, qui est le seul à voir un croisement de boîtes. Il se relit ici
+ * parce que c'est ici qu'on parle du retour de coup, et parce qu'une valeur
+ * n'existe qu'une fois dans le dépôt.
+ */
+export { GEL_TOUCHE } from './combat.js';
 
 /** Hitstop d'une victime tuée. Le plancher de Vlambeer est à 1,2 image ; on relève. */
 export const GEL_MORT = 3;
 
-/** Les doses de traumatisme, cumulatives, en Q24.8 de « un » traumatisme. */
-export const TRAUMA_GROS_ENNEMI = 38;
-export const TRAUMA_MORT_JOUEUR = 128;
+/**
+ * Les doses de traumatisme, cumulatives, en Q24.8 de « un » traumatisme.
+ *
+ * **Elles étaient calculées pour un modèle linéaire et lues par un modèle
+ * quadratique, et le résultat était zéro pixel.** Le rendu applique
+ * `amplitude = 4 × trauma² / 255²`, donc il faut `trauma ≥ 128` pour obtenir
+ * ne serait-ce qu'**un** pixel de secousse. À 38, abattre un homme secouait
+ * l'écran de 0,08 px — c'est-à-dire de rien du tout, à chaque fois, depuis le
+ * premier jour. La grenade à 64 valait 0,25 px : rien non plus. Seule la mort
+ * du joueur, à 128, franchissait le seuil, et de justesse : un pixel.
+ *
+ * Les doses sont donc reposées **en lisant la courbe qui les consomme**, et
+ * elles n'ont plus rien d'arbitraire :
+ *
+ * | Dose | Amplitude | Images au-dessus de 1 px |
+ * |---|---|---|
+ * | 150 (homme abattu) | 1 px | 5 |
+ * | 200 (grenade) | 2 px | 15 |
+ * | 255 (mort du joueur) | 4 px | 32 |
+ *
+ * C'est la seule correction de ce lot qu'on entend avant de la voir : le tir
+ * avait déjà son bruitage, il lui manquait la seule chose qui distingue une
+ * balle qui touche d'une balle qui passe.
+ */
+export const TRAUMA_GROS_ENNEMI = 150;
+/** 255 et non 256 : la file d'événements porte la force sur un octet. */
+export const TRAUMA_MORT_JOUEUR = 255;
 
 /** Borné à un : au-delà, le modèle `trauma²` du rendu n'a plus de sens. */
 export const TRAUMA_MAX = UN;
 
-/** 5 par image : une secousse de 0,50 s'éteint en vingt-six images. */
-export const TRAUMA_DECROISSANCE = 5;
+/**
+ * 8 par image, et non 5.
+ *
+ * Les doses ayant triplé, la décroissance doit suivre, sinon deux hommes
+ * abattus coup sur coup laissent l'écran trembler une demi-seconde et la
+ * secousse cesse de désigner un évènement. À 8, une dose d'homme abattu est
+ * éteinte en dix-neuf images et la mort du joueur en trente-deux.
+ */
+export const TRAUMA_DECROISSANCE = 8;
 
 /** Rendu seul : `visible = ((invuln >> 2) & 1) === 0`. Un décalage, pas un modulo. */
 export const DECALAGE_CLIGNOTEMENT = 2;
@@ -187,6 +223,66 @@ export function pousserSignauxJoueur(
 export function geler(m: Monde, i: number, images: number): void {
   const cible = m.s[SCA.numeroImage]! + images;
   if (cible > m.c.gelJusqua[i]!) m.c.gelJusqua[i] = cible;
+}
+
+// ─── Le flash blanc ─────────────────────────────────────────────────────────
+
+/**
+ * Ce que le flash ajoute au hitstop, en images.
+ *
+ * **Le flash n'a pas de durée à lui : il a celle du gel, plus cette rallonge.**
+ * Deux images sur un blessé et trois sur un tué donnent donc six et sept, et le
+ * jour où l'un des deux hitstops bouge, le blanc suit sans qu'on ait à s'en
+ * souvenir. C'est la seule façon d'éviter le défaut classique — un flash réglé
+ * une fois, un hitstop réglé une autre, et les deux qui cessent de parler du
+ * même évènement.
+ *
+ * La rallonge existe parce que **pendant le gel, l'image ne bouge pas**. Un
+ * blanc posé sur une image arrêtée ne dit pas « ça vient d'arriver » ; ce sont
+ * les images d'après, celles où la victime repart, qui font lire le coup.
+ *
+ * Quatre, et le nombre n'est pas tiré au sort : c'est `1 << DECALAGE_CLIGNOTEMENT`,
+ * la demi-période du clignotement de réapparition. C'est la plus courte durée
+ * dont ce jeu ait déjà la preuve à l'écran qu'elle se voit — quatre images
+ * allumé, quatre éteint, et personne n'a jamais eu de mal à lire le
+ * clignotement. En prendre une cinquième serait inventer une durée de plus.
+ */
+export const RALLONGE_FLASH = 1 << DECALAGE_CLIGNOTEMENT;
+
+/**
+ * Vrai si l'entité `i` doit se dessiner en blanc à cette image.
+ *
+ * **Aucun canal n'a été ajouté pour ça.** `gelJusqua` est déjà un numéro d'image
+ * absolu posé exactement là où un coup est porté — par `croiser` sur la victime
+ * blessée, par `geler` sur l'agresseur d'une mort — et il n'existe pas de
+ * seconde source de vérité à tenir d'accord avec la première. L'état simulé ne
+ * grossit pas d'un mot, et la somme de contrôle ne bouge pas.
+ *
+ * Le test `g !== 0` n'est pas de la prudence : `gelJusqua` vaut zéro tant que
+ * rien n'a touché l'entité, et `image < 0 + 4` serait vrai aux quatre premières
+ * images de la partie. Tout l'écran naîtrait blanc, une fois, au démarrage.
+ */
+export function enFlash(m: Monde, i: number): boolean {
+  const g = m.c.gelJusqua[i]!;
+  if (g === 0) return false;
+  return m.s[SCA.numeroImage]! < g + RALLONGE_FLASH;
+}
+
+/**
+ * Le flash du joueur, qui n'a pas de gel dont l'accrocher.
+ *
+ * L'invariant du domaine lui interdit le hitstop ; il ne lui reste donc que la
+ * rallonge, quatre images, et c'est exactement ce qu'il faut : il meurt en un
+ * coup, le blanc **annonce** la mort au lieu de la raconter. Sans lui, la seule
+ * chose qui signalait sa propre mort était la secousse — c'est-à-dire un
+ * évènement qui ne désigne personne.
+ *
+ * L'ancrage est `etatDepuis`, l'autre compteur d'images absolu déjà présent dans
+ * l'entité, posé par `appliquerTransition` à l'image même du coup.
+ */
+export function joueurEnFlash(m: Monde, i: number): boolean {
+  if (m.c.etat[i]! !== ETAT.TOUCHE) return false;
+  return m.s[SCA.numeroImage]! - m.c.etatDepuis[i]! < RALLONGE_FLASH;
 }
 
 // ─── La détection ───────────────────────────────────────────────────────────

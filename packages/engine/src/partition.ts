@@ -21,6 +21,7 @@
  * qui permet de tester la partition avant que les ennemis existent.
  */
 
+import type { Fond } from './fond.js';
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN } from './reglages.js';
 
 // ─── Le schéma ──────────────────────────────────────────────────────────────
@@ -128,7 +129,38 @@ export interface Partition {
   readonly largeurPx: number;
   readonly decor: Decor;
   readonly mesures: readonly Mesure[];
+  /**
+   * Le relief des cinq plans de parallaxe, en seize entiers.
+   *
+   * **Facultatif**, et c'est délibéré : les périodes, les bases, les couleurs et
+   * les facteurs sont des constantes du jeu, pas du niveau — les faire varier
+   * ferait varier la perspective, c'est-à-dire la profondeur apparente du monde.
+   * Ce qu'un niveau choisit, c'est son relief. Celui qui n'en déclare pas reçoit
+   * `FOND_DEFAUT` : un couloir de test sans profondeur ment sur ce à quoi le jeu
+   * ressemble.
+   */
+  readonly fond?: Fond;
+
+  // ─── Ce que la carte-menu a besoin de savoir ────────────────────────────────
+
+  /**
+   * Ce que la carte affiche sous le nœud. ASCII majuscule et espace,
+   * **≤ `TITRE_MAX` caractères** : 43 px pour des nœuds espacés de 48.
+   *
+   * Il est **dans la partition** alors que le catalogue le porte déjà, et c'est
+   * délibéré : le catalogue est ce qu'on charge d'emblée, la partition ne se
+   * charge qu'en entrant dans le niveau. Recopier onze lettres évite d'importer
+   * quatre kilo-octets de JSON pour dessiner un titre. La règle V19 croise les
+   * deux et refuse qu'ils divergent — un niveau renommé d'un seul côté, c'est
+   * une carte qui ment.
+   */
+  readonly titre: string;
+  /** 1..6. Sa place sur la carte, et ce qui déverrouille quoi. */
+  readonly ordre: number;
 }
+
+/** Onze lettres tiennent sous un nœud ; la douzième mord sur le nœud voisin. */
+export const TITRE_MAX = 11;
 
 // ─── Les constantes du lecteur ──────────────────────────────────────────────
 

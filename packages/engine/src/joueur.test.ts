@@ -113,10 +113,13 @@ describe('le réglage du saut', () => {
     expect(V_SAUT_COUPE % GRAVITE_MONTEE === 0).toBe(true);
   });
 
-  it('descend 1,605 fois plus vite qu’il ne monte', () => {
+  // Réglage du 17/08 : la descente passe de ×1,605 à ×2. À 122, la chute
+  // prenait dix-sept images pour dix-huit de montée — un saut presque
+  // symétrique, donc qui traîne. Le doublement ne touche pas à l'apogée.
+  it('descend deux fois plus vite qu’il ne monte', () => {
     expect(GRAVITE_MONTEE).toBe(76);
-    expect(GRAVITE_DESCENTE).toBe(122);
-    expect(GRAVITE_DESCENTE).toBeGreaterThan(GRAVITE_MONTEE);
+    expect(GRAVITE_DESCENTE).toBe(152);
+    expect(GRAVITE_DESCENTE).toBe(2 * GRAVITE_MONTEE);
   });
 
   it('n’a que des entiers — aucun flottant n’entre dans la simulation', () => {
@@ -157,26 +160,33 @@ describe('la trajectoire du saut, mesurée sur la simulation discrète', () => {
     throw new Error('le saut ne retombe pas');
   }
 
-  it('vole 37 images et culmine à 46,76 px — pas 48', () => {
+  // Réglage du 17/08 : 37 images de vol pour un saut de 46 px, c'était plus de
+  // six dixièmes de seconde sans reprendre la main dans un jeu qui tue en un
+  // coup. Deux constantes ont bougé — `GRAVITE_DESCENTE` (×2 au lieu de ×1,605)
+  // et `SEUIL_FLOTTEMENT` (un demi-pixel au lieu d'un pixel, qui offrait onze
+  // images de planement et non les cinq annoncées). L'apogée, elle, ne bouge
+  // presque pas : on monte pareil, on retombe plus vite.
+  it('vole 32 images et culmine à 45,57 px — pas 48', () => {
     // Le rapport annonçait 48 px en appliquant `v²/2g`, la formule continue.
-    // Le jeu intègre par pas : l'écart de 2,7 px vient du demi-pas de la
-    // discrétisation, et c'est 46,76 qui fait foi.
+    // Le jeu intègre par pas, et c'est le jeu qui fait foi.
     const r = voler(-1);
-    expect(r.images).toBe(37);
-    expect(r.apex).toBe(11970);
-    expect(r.apex >> 8).toBe(46);
-    expect(r.imageApex).toBe(20);
+    expect(r.images).toBe(32);
+    expect(r.apex).toBe(11666);
+    expect(r.apex >> 8).toBe(45);
+    expect(r.imageApex).toBe(18);
   });
 
-  it('coupé à la deuxième image, culmine à 42 % et vole 25 images', () => {
+  it('coupé à la deuxième image, culmine à 41 % et vole 21 images', () => {
     const r = voler(2);
-    expect(r.images).toBe(25);
-    expect(r.apex).toBe(5054);
-    // 5054 / 11970 = 42,2 %. La cible du rapport était « ≈ 19 px, soit 40 % ».
-    expect(Math.round((r.apex * 100) / 11970)).toBe(42);
+    expect(r.images).toBe(21);
+    expect(r.apex).toBe(4750);
+    // 4750 / 11666 = 40,7 %. La cible du rapport était « ≈ 40 % ».
+    expect(Math.round((r.apex * 100) / 11666)).toBe(41);
   });
 
-  it('porte 74 px à l’horizontale, soit 4,6 tuiles', () => {
+  // Réglage du 17/08 : 32 images de vol × 3 px/image. Le saut est plus court
+  // dans le temps mais porte plus loin, la marche ayant gagné 50 %.
+  it('porte 96 px à l’horizontale, soit 6 tuiles', () => {
     const s = plaine();
     stabiliser(s);
     const x0 = s.m.c.x[entiteDe(s.jo, 0)]!;
@@ -186,9 +196,9 @@ describe('la trajectoire du saut, mesurée sur la simulation discrète', () => {
       image(s, mot(SAUT | D));
       n += 1;
     }
-    expect(n).toBe(37);
-    expect(s.m.c.x[entiteDe(s.jo, 0)]! - x0).toBe(37 * MARCHE);
-    expect((37 * MARCHE) >> 8).toBe(74);
+    expect(n).toBe(32);
+    expect(s.m.c.x[entiteDe(s.jo, 0)]! - x0).toBe(32 * MARCHE);
+    expect((32 * MARCHE) >> 8).toBe(96);
   });
 
   it('coupe la montée de façon idempotente', () => {
@@ -291,7 +301,9 @@ describe('la course', () => {
     expect(etat(s)).toBe(ETAT.ACCROUPI);
     image(s, mot(B | D, D));
     expect(vx(s)).toBe(MARCHE_ACCROUPI);
-    expect(MARCHE_ACCROUPI).toBe(UN);
+    // Réglage du 17/08 : la marche est passée de 2 à 3 px/image, donc la
+    // moitié accroupie de 1,00 à 1,50 px/image.
+    expect(MARCHE_ACCROUPI).toBe(UN + (UN >> 1));
 
     const t = plaine();
     stabiliser(t);

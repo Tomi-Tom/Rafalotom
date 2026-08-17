@@ -10,12 +10,15 @@
  *
  * ─── LES QUATRE CHOSES QUE CE FICHIER DÉCIDE ────────────────────────────────
  *
- * 1. **Il charge le couloir.** Le moteur n'exporte pas `couloir.json` — c'est une
- *    donnée, `tsc` ne la recopie pas dans `dist`, et le jour où il y aura deux
- *    niveaux c'est bien l'hôte qui choisira lequel jouer. Il le passe au
- *    validateur avant de le passer à `creerPartie` : un niveau douteux qu'on peut
- *    essayer vaut mieux qu'un écran noir, donc on écrit les erreurs dans la
- *    console et on joue quand même.
+ * 1. **Il tient la machine à écrans, carte → jeu → carte.** Le moteur n'exporte
+ *    aucun `.json` — les niveaux sont des données, `tsc` ne les recopie pas dans
+ *    `dist`, et c'est bien l'hôte qui choisit lequel jouer. Il les charge un par
+ *    un, par `import()` dynamique (`ecrans.ts`), et les passe au validateur avant
+ *    `creerPartie` : un niveau douteux qu'on peut essayer vaut mieux qu'un écran
+ *    noir, donc on écrit les erreurs dans la console et on joue quand même.
+ *    **La carte est l'écran de départ**, et la partie n'existe pas avant qu'on y
+ *    soit entré : `partie` vaut `null` tant qu'on regarde la carte, ce qui est la
+ *    seule façon de rendre le chargement différé honnête.
  * 2. **Il vide la file d'événements à chaque pas, jamais au rendu.** `pas()`
  *    commence par `viderFile` : à 144 Hz la boucle consomme deux à trois pas par
  *    image d'affichage, et attendre le rendu pour lire la file jetterait
@@ -28,6 +31,15 @@
  * 4. **Il tient les deux issues.** Le moteur laisse un mort sans vie dans son
  *    état de mort, et il ignore la mesure `fin` : les deux écrans sont donc au
  *    client, comme le voile de son et celui de rotation.
+ * 5. **Il tient le registre des raisons de pause.** La boucle en connaît deux —
+ *    l'hôte et la fenêtre — et compose déjà leur disjonction. L'hôte, lui, en a
+ *    trois : l'écran de fin, l'appareil tourné en portrait, et maintenant le
+ *    menu. Les envoyer une à une à `mettreEnPause` ferait que la dernière
+ *    annulerait les autres — sortir du menu relancerait la partie derrière
+ *    l'écran « Plus de vies ». D'où l'ensemble de raisons, et un seul booléen
+ *    qui en sort. Aucun troisième mécanisme de pause n'est ajouté : la remise à
+ *    zéro de l'accumulateur, qui est ce qui empêche le jeu de rattraper d'un
+ *    coup tout le temps passé en pause, reste celle de la boucle.
  *
  * ─── LES TROIS PIÈGES TENUS DEPUIS LE PREMIER JOUR ──────────────────────────
  *
@@ -46,45 +58,63 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ListeDessin, Partie, Partition } from '../../engine/src';
+import type { ListeDessin, Partie, Partition, VueCarte } from '../../engine/src';
 import {
+  ACTION_CARTE,
+  DIFFICULTE_DEFAUT,
   NB_ENTITES,
   SUB,
+  avancerCarte,
   camXPartie,
+  construireCarte,
   construireListe,
+  creerEtatCarte,
   creerListeDessin,
   creerPartie,
   pas,
-  validerPartition,
 } from '../../engine/src';
 import { GENRE, SCA } from '../../engine/src/entites';
 import { cumulerTrauma, decroitreTrauma } from '../../engine/src/impact';
 import { CHAMP, ETAT, entiteDe, lire } from '../../engine/src/joueur';
 import { IDENTIFIANT, NOM_DU_JEU } from '../../engine/src/nom';
-import brut from '../../engine/src/niveaux/couloir.json';
+import { chargerNiveau, construireVue } from './ecrans';
+import {
+  RANG_TERMINE,
+  ecrireProgression,
+  lireProgression,
+  marquerTermine,
+} from './progression';
 
 import { jouerEvenements, reinitialiserAntiRepetition } from './audio/bruitages';
-import { deverrouiller, reprendre, suspendre } from './audio/moteur';
+import {
+  deverrouiller,
+  reglerVolumeBruitages,
+  reglerVolumeMusique,
+  suspendre,
+  volumeBruitages,
+  volumeMusique,
+} from './audio/moteur';
 import type { Mesure } from './boucle';
 import { creerBoucle } from './boucle';
-import { creerClavier } from './clavier';
+import type { Clavier } from './clavier';
+import { creerClavier, surveillerBoutonMenu } from './clavier';
+import type { Attribution } from './commandes';
+import {
+  DEFAUT as DEFAUT_TOUCHES,
+  ecrireAttribution,
+  lireAttribution,
+  nommerTouche,
+  oublierAttribution,
+} from './commandes';
+import { Pause } from './composants/Pause';
 import { creerTactile, estTactile } from './tactile';
 import type { PeintreRendu } from './rendu/peintre';
 import { creerPeintre } from './rendu/peintre';
 
 // ─── Le couloir ─────────────────────────────────────────────────────────────
 
-/**
- * L'unique conversion du client.
- *
- * `resolveJsonModule` élargit `"+40"` en `string` et perd les unions littérales :
- * l'assertion est inévitable. Elle est sans danger parce que `validerPartition`
- * relit le même objet champ par champ à l'exécution, avant la première image.
- */
-const COULOIR = brut as unknown as Partition;
-
 /** Le `camX` de la mesure de fin, ou `-1` si le couloir n'en déclare pas. */
-const CAM_FIN = COULOIR.mesures.find((m) => m.fin === true)?.camX ?? -1;
+const camFinDe = (p: Partition): number => p.mesures.find((m) => m.fin === true)?.camX ?? -1;
 
 /**
  * La graine, figée.
@@ -98,6 +128,15 @@ const GRAINE = 1;
 // ─── L'issue d'une partie ───────────────────────────────────────────────────
 
 type Issue = 'aucune' | 'perdu' | 'gagne';
+
+/**
+ * Deux écrans, et une seule transition dans chaque sens.
+ *
+ * Le bilan de la spécification n'est pas là : il appartient au domaine du score,
+ * qui n'existe pas encore. En attendant, la sortie d'un niveau passe par le voile
+ * qui existait déjà — on a seulement changé ce qu'il propose.
+ */
+type Ecran = 'carte' | 'jeu';
 
 // ─── Le pont de mesure ──────────────────────────────────────────────────────
 
@@ -143,7 +182,21 @@ export function App(): ReactElement {
   const [son, setSon] = useState(false);
   const [portrait, setPortrait] = useState(false);
   const [issue, setIssue] = useState<Issue>('aucune');
+  const [menu, setMenu] = useState(false);
+  /**
+   * Le DOM n'a besoin que de savoir **si l'on est sur la carte**, pas de la
+   * piloter : le curseur, la marche et le dessin vivent dans le moteur. Ce seul
+   * booléen suffit à changer la phrase du voile et à retirer du menu le retour
+   * à la carte quand on y est déjà.
+   *
+   * Le bouton de pause, lui, **reste** sur la carte, et c'est délibéré : sur un
+   * téléphone il est la seule porte vers les réglages de son et de touches, et
+   * la retirer là obligerait à entrer dans un couloir pour baisser la musique.
+   */
+  const [surLaCarte, setSurLaCarte] = useState(true);
   const portraitRef = useRef(false);
+  const issueRef = useRef<Issue>('aucune');
+  const clavierRef = useRef<Clavier | null>(null);
   /**
    * Évalué une fois, au montage : la nature du pointeur ne change pas en cours
    * de partie, et les deux voiles doivent dire à ce joueur-là ce qu'il a sous
@@ -152,23 +205,114 @@ export function App(): ReactElement {
    */
   const [auDoigt] = useState(estTactile);
 
+  /** Lus une fois au montage : rien ne change ces trois réglages derrière notre dos. */
+  const [attribution, setAttribution] = useState<Attribution>(lireAttribution);
+  const [volMusique, setVolMusique] = useState(volumeMusique);
+  const [volBruitages, setVolBruitages] = useState(volumeBruitages);
+
+  // ─── Les raisons de pause ─────────────────────────────────────────────────
+
+  const raisons = useRef<Set<string>>(new Set());
+  const appliquerPause = useCallback(() => {
+    pause.current?.(raisons.current.size > 0);
+  }, []);
+  const poserPause = useCallback(
+    (raison: string, actif: boolean) => {
+      if (actif) raisons.current.add(raison);
+      else raisons.current.delete(raison);
+      appliquerPause();
+    },
+    [appliquerPause],
+  );
+
+  // ─── La musique, chargée à la demande et jamais avant ─────────────────────
+
+  /**
+   * Le module de musique une fois chargé — **jamais importé statiquement**.
+   *
+   * C'est ce qui garde les trois cents kilo-octets de la piste hors du premier
+   * écran : `check:poids` ne suit que la fermeture des imports statiques, et le
+   * navigateur non plus ne va chercher un morceau dynamique avant qu'on l'ait
+   * appelé. Le jeu démarre donc exactement aussi vite qu'avant, et un joueur qui
+   * a mis la musique à zéro ne télécharge jamais le fichier.
+   */
+  const musique = useRef<typeof import('./audio/musique') | null>(null);
+  const lancerMusique = useCallback(() => {
+    if (volumeMusique() <= 0) return;
+    void import('./audio/musique').then((m) => {
+      musique.current = m;
+      // Le volume a pu retomber à zéro pendant le chargement : on ne démarre
+      // alors rien, et surtout on ne se met pas à jouer par surprise.
+      if (volumeMusique() > 0) m.demarrer();
+    });
+  }, []);
+
   /** Le déverrouillage audio doit être **synchrone** dans le geste : sur iOS, une
    * continuation asynchrone perd le jeton et le son reste muet, sans erreur. */
   const activerSon = useCallback(() => {
     deverrouiller();
     setSon(true);
+    lancerMusique();
+  }, [lancerMusique]);
+
+  // ─── Le menu ──────────────────────────────────────────────────────────────
+
+  /**
+   * Ouvrir ou fermer, d'où que vienne la demande — Échap, Start, le bouton du
+   * pouce.
+   *
+   * Deux refus : pas de menu par-dessus l'écran de fin, qui a son propre geste
+   * (« Cliquez pour rejouer ») et où la pause est déjà posée pour une autre
+   * raison ; pas de menu par-dessus le voile de rotation, qui n'est pas un
+   * écran mais l'absence d'écran jouable.
+   */
+  const basculerMenu = useCallback(() => {
+    if (portraitRef.current || issueRef.current !== 'aucune') return;
+    setMenu((v) => !v);
+  }, []);
+
+  /**
+   * Quitter le couloir par le menu, et rejoindre la carte.
+   *
+   * Le menu se referme **avant** que la partie ne soit jetée : c'est lui qui
+   * relâche la raison de pause « menu », et l'ordre inverse laisserait la boucle
+   * arrêtée sur une carte qu'on ne pourrait plus parcourir. Le retour lui-même
+   * n'est pas réécrit ici — c'est celui de l'écran de fin, au mot près, parce
+   * qu'abandonner et perdre laissent le jeu dans le même état.
+   */
+  const retournerALaCarte = useCallback(() => {
+    setMenu(false);
+    relancer.current?.();
+  }, []);
+
+  const changerAttribution = useCallback((a: Attribution) => {
+    setAttribution(a);
+    // Le tout-par-défaut *oublie* au lieu d'écrire les touches d'usine : au
+    // prochain changement d'usine, ce joueur-là suivra au lieu d'être figé sur
+    // une copie de l'ancienne table.
+    if (a === DEFAUT_TOUCHES) oublierAttribution();
+    else ecrireAttribution(a);
+    clavierRef.current?.reconfigurer(a);
+  }, []);
+
+  const changerVolumeMusique = useCallback(
+    (v: number) => {
+      reglerVolumeMusique(v);
+      setVolMusique(v);
+      if (v > 0) lancerMusique();
+      else musique.current?.arreter();
+    },
+    [lancerMusique],
+  );
+
+  const changerVolumeBruitages = useCallback((v: number) => {
+    reglerVolumeBruitages(v);
+    setVolBruitages(v);
   }, []);
 
   useEffect(() => {
     const hote = conteneur.current;
     if (!hote) return;
-
-    // Le validateur avant la première image : il ne fait jamais échouer le jeu,
-    // il dit seulement *pourquoi* un niveau est douteux — plutôt que de laisser
-    // la simulation le découvrir cinq mille images plus tard.
-    for (const e of validerPartition(COULOIR, COULOIR.decor)) {
-      console.error(`couloir — ${e.regle} (mesure ${e.mesure}) : ${e.message}`);
-    }
 
     // Le drapeau de vivacité, et la raison d'être de tout ce bloc : `creerPeintre`
     // contient un `await renderer.init()`. Le démontage de `<StrictMode>` survient
@@ -181,19 +325,88 @@ export function App(): ReactElement {
 
     const liste: ListeDessin = creerListeDessin();
     const entrees = new Int32Array(1);
-    let partie: Partie = creerPartie(COULOIR, GRAINE);
     let traumatisme = 0;
     let finie: Issue = 'aucune';
+
+    // ─── La machine à écrans ────────────────────────────────────────────────
+    //
+    // `partie` est nulle tant qu'on n'est pas entré dans un couloir, et c'est
+    // ce qui rend le chargement différé honnête : aucune partition n'est
+    // importée avant que le joueur n'ait choisi son nœud.
+    let ecran: Ecran = 'carte';
+    let partie: Partie | null = null;
+    let camFin = -1;
+    let ordreCourant = 0;
+    /** Vrai pendant l'`import()` : deux appuis rapides ne chargent pas deux fois. */
+    let enChargement = false;
+
+    const etatCarte = creerEtatCarte(0);
+    let progression = lireProgression(DIFFICULTE_DEFAUT);
+    let vue: VueCarte = construireVue(progression);
+
+    const revenirALaCarte = (): void => {
+      ecran = 'carte';
+      partie = null;
+      traumatisme = 0;
+      finie = 'aucune';
+      clavier.toutRelacher();
+      tactile?.toutRelacher();
+      reinitialiserAntiRepetition();
+      // La vue est refaite au retour et pas seulement à la fin d'un niveau : le
+      // code de reprise en fait partie, et il change dès qu'un rang change.
+      vue = construireVue(progression);
+      issueRef.current = 'aucune';
+      setIssue('aucune');
+      setSurLaCarte(true);
+      poserPause('issue', false);
+    };
+
+    const entrerDansNiveau = (ordre: number): void => {
+      if (enChargement) return;
+      enChargement = true;
+      void chargerNiveau(ordre).then((p) => {
+        enChargement = false;
+        // Le démontage a pu survenir pendant l'attente ; et un niveau qui ne se
+        // charge pas laisse le joueur sur la carte plutôt que sur un écran noir.
+        if (!vivant || p === null) return;
+        ordreCourant = ordre;
+        camFin = camFinDe(p);
+        partie = creerPartie(p, GRAINE);
+        traumatisme = 0;
+        finie = 'aucune';
+        ecran = 'jeu';
+        clavier.toutRelacher();
+        tactile?.toutRelacher();
+        reinitialiserAntiRepetition();
+        setSurLaCarte(false);
+      });
+    };
+
+    /**
+     * La fin d'un niveau, et **le seul moment où l'on écrit dans le stockage**.
+     *
+     * `localStorage` est synchrone : une écriture par image coûterait des
+     * saccades qu'on chercherait dans le moteur pendant une demi-journée.
+     */
+    const marquerVictoire = (): void => {
+      if (ordreCourant <= 0) return;
+      progression = marquerTermine(progression, ordreCourant, RANG_TERMINE);
+      ecrireProgression(progression);
+      vue = construireVue(progression);
+    };
 
     // Le tactile est une troisième source de bits, au même titre que la manette :
     // il entre dans le clavier, qui reste le seul à composer le mot. Sur un
     // appareil non tactile il vaut `null`, et rien ne change.
     const tactile = hoteTactile.current ? creerTactile(hoteTactile.current) : null;
-    const clavier = creerClavier(tactile ?? undefined);
+    // La table des touches est lue au montage et non capturée par l'état React :
+    // l'effet ne tourne qu'une fois, et c'est `reconfigurer` qui la fera bouger.
+    const clavier = creerClavier(tactile ?? undefined, lireAttribution());
+    clavierRef.current = clavier;
 
-    const joueurMort = (): boolean => {
-      const i = entiteDe(partie.joueurs, 0);
-      return partie.c.etat[i]! === ETAT.MORT && lire(partie.joueurs, CHAMP.VIES, 0) === 0;
+    const joueurMort = (p: Partie): boolean => {
+      const i = entiteDe(p.joueurs, 0);
+      return p.c.etat[i]! === ETAT.MORT && lire(p.joueurs, CHAMP.VIES, 0) === 0;
     };
 
     const boucle = creerBoucle({
@@ -205,6 +418,16 @@ export function App(): ReactElement {
           sondee = boucle.noImage;
         }
         clavier.remplir(entrees);
+
+        // La carte avance au même pas fixe que le jeu et lit les mêmes seize
+        // bits : celui qui vient de jouer ne change pas de main.
+        if (ecran === 'carte' || partie === null) {
+          if (avancerCarte(etatCarte, vue, entrees) === ACTION_CARTE.ENTRER) {
+            entrerDansNiveau(etatCarte.selection + 1);
+          }
+          return;
+        }
+
         pas(partie, entrees);
 
         // La file est vidée en tête du **pas suivant**, pas au rendu : on la lit
@@ -221,64 +444,85 @@ export function App(): ReactElement {
         jouerEvenements(file, performance.now());
 
         if (finie !== 'aucune') return;
-        if (joueurMort()) finie = 'perdu';
-        else if (CAM_FIN >= 0 && camXPartie(partie) >= CAM_FIN) finie = 'gagne';
+        if (joueurMort(partie)) finie = 'perdu';
+        else if (camFin >= 0 && camXPartie(partie) >= camFin) finie = 'gagne';
         if (finie !== 'aucune') {
-          boucle.mettreEnPause(true);
+          if (finie === 'gagne') marquerVictoire();
+          issueRef.current = finie;
+          poserPause('issue', true);
           setIssue(finie);
         }
       },
       dessiner: (noImage) => {
         if (!peintre) return;
+        if (ecran === 'carte' || partie === null) {
+          construireCarte(liste, vue, etatCarte);
+          // Pas de secousse sur la carte : rien n'y explose, et un menu qui
+          // tremble est un menu cassé.
+          peintre.poserSecousse(0, noImage);
+          peintre.peindre(liste);
+          return;
+        }
         construireListe(partie, liste);
         peintre.poserSecousse(traumatisme, noImage);
         peintre.peindre(liste);
       },
       surPause: (enPause) => {
-        // On ne joue pas derrière un voile, et l'anti-répétition repart de zéro :
-        // au retour, l'horloge d'images a sauté.
+        // Les entrées sont relâchées : sans cela le `keyup` n'arrive jamais et
+        // le joueur repart en courant tout seul au retour. L'anti-répétition
+        // repart de zéro, parce qu'au retour l'horloge d'images a sauté.
+        //
+        // Ce qui **ne se fait plus ici**, c'est de suspendre le son. Le contexte
+        // audio surveille désormais la fenêtre lui-même, dans `audio/moteur.ts`,
+        // et pour deux raisons. La première est un défaut réel : couper le son
+        // sur `surPause` et le rendre sur la sortie de pause laissait la musique
+        // morte dès qu'on quittait la fenêtre pendant que le menu était ouvert —
+        // au retour, la pause ne *changeait* pas d'état, donc rien ne rallumait
+        // le son. La seconde est un choix : on doit entendre ce qu'on règle, et
+        // l'écran de son vit précisément derrière une pause.
         if (enPause) {
-          suspendre();
           clavier.toutRelacher();
           tactile?.toutRelacher();
         } else {
-          reprendre();
           reinitialiserAntiRepetition();
         }
       },
     });
     pause.current = (v) => boucle.mettreEnPause(v);
-    relancer.current = () => {
-      // Une partie neuve, au même endroit en mémoire qu'ailleurs : rien n'est
-      // recyclé, parce que rien de ce que la partie porte n'a de raison de
-      // survivre à sa fin.
-      partie = creerPartie(COULOIR, GRAINE);
-      traumatisme = 0;
-      finie = 'aucune';
-      clavier.toutRelacher();
-      tactile?.toutRelacher();
-      reinitialiserAntiRepetition();
-      setIssue('aucune');
-      boucle.mettreEnPause(false);
-    };
+    // On sort d'un couloir **par la carte**, gagné ou perdu, et jamais en le
+    // relançant sur place : le nœud est déjà sous les pieds du personnage, un
+    // appui sur tir suffit à repartir. Une partie n'est jamais recyclée — rien
+    // de ce qu'elle porte n'a de raison de survivre à sa fin.
+    relancer.current = revenirALaCarte;
 
     const pont: Pont = {
       mesurer: (nbImages = IMAGES_MESUREES) => boucle.mesurer(nbImages),
       motEntree: () => entrees[0]!,
       apercu: () => {
-        const i = entiteDe(partie.joueurs, 0);
+        const p = partie;
+        // Sur la carte il n'y a pas de partie : on rend des zéros plutôt que de
+        // lever, pour qu'un `apercu()` tapé au mauvais moment dans la console ne
+        // ressemble pas à un défaut du jeu.
+        if (p === null) {
+          return {
+            image: 0, camX: 0, xJoueur: 0, yJoueur: 0, etat: -1,
+            vies: 0, grenades: 0, ennemis: 0,
+            sprites: peintre?.stats.sprites ?? 0,
+          };
+        }
+        const i = entiteDe(p.joueurs, 0);
         let ennemis = 0;
         for (let k = 0; k < NB_ENTITES; k += 1) {
-          if (partie.c.genre[k] === GENRE.ENNEMI) ennemis += 1;
+          if (p.c.genre[k] === GENRE.ENNEMI) ennemis += 1;
         }
         return {
-          image: partie.s[SCA.numeroImage]!,
-          camX: camXPartie(partie),
-          xJoueur: partie.c.x[i]! >> SUB,
-          yJoueur: partie.c.y[i]! >> SUB,
-          etat: partie.c.etat[i]!,
-          vies: lire(partie.joueurs, CHAMP.VIES, 0),
-          grenades: lire(partie.joueurs, CHAMP.GRENADES, 0),
+          image: p.s[SCA.numeroImage]!,
+          camX: camXPartie(p),
+          xJoueur: p.c.x[i]! >> SUB,
+          yJoueur: p.c.y[i]! >> SUB,
+          etat: p.c.etat[i]!,
+          vies: lire(p.joueurs, CHAMP.VIES, 0),
+          grenades: lire(p.joueurs, CHAMP.GRENADES, 0),
           ennemis,
           sprites: peintre?.stats.sprites ?? 0,
         };
@@ -297,13 +541,17 @@ export function App(): ReactElement {
       }
       peintre = p;
       boucle.demarrer();
-      if (portraitRef.current) boucle.mettreEnPause(true);
+      // Les raisons de pause peuvent avoir été posées avant que la boucle
+      // n'existe — le portrait est évalué au tout premier rendu. On les applique
+      // ici, une fois, plutôt que d'en tenir une copie de plus.
+      appliquerPause();
     })();
 
     return () => {
       vivant = false;
       boucle.arreter();
       clavier.detruire();
+      clavierRef.current = null;
       tactile?.detruire();
       peintre?.detruire();
       peintre = null;
@@ -322,6 +570,7 @@ export function App(): ReactElement {
     const surGeste = (): void => {
       deverrouiller();
       setSon(true);
+      lancerMusique();
     };
     window.addEventListener('keydown', surGeste, { once: true });
     window.addEventListener('pointerdown', surGeste, { once: true });
@@ -329,19 +578,48 @@ export function App(): ReactElement {
       window.removeEventListener('keydown', surGeste);
       window.removeEventListener('pointerdown', surGeste);
     };
-  }, [son]);
+  }, [son, lancerMusique]);
 
   useEffect(() => {
     const requete = window.matchMedia('(orientation: portrait)');
     const appliquer = (): void => {
       portraitRef.current = requete.matches;
       setPortrait(requete.matches);
-      pause.current?.(requete.matches);
+      poserPause('portrait', requete.matches);
     };
     appliquer();
     requete.addEventListener('change', appliquer);
     return () => requete.removeEventListener('change', appliquer);
-  }, []);
+  }, [poserPause]);
+
+  // ─── Les trois portes du menu ─────────────────────────────────────────────
+
+  /**
+   * Échap, en phase de **bulle** : l'écran des touches pose le sien en phase de
+   * capture pour lui prendre la main pendant qu'il attend une touche.
+   */
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent): void => {
+      if (e.code !== 'Escape' || e.repeat) return;
+      e.preventDefault();
+      basculerMenu();
+    };
+    window.addEventListener('keydown', surTouche);
+    return () => window.removeEventListener('keydown', surTouche);
+  }, [basculerMenu]);
+
+  useEffect(() => surveillerBoutonMenu(basculerMenu), [basculerMenu]);
+
+  /**
+   * L'ouverture du menu déclare une raison de pause de plus, et coupe l'écoute
+   * du clavier de jeu — sans quoi la touche enfoncée pour attribuer le saut
+   * partirait aussi dans le mot d'entrée, et le personnage sauterait à la
+   * reprise.
+   */
+  useEffect(() => {
+    poserPause('menu', menu);
+    clavierRef.current?.figer(menu);
+  }, [menu, poserPause]);
 
   return (
     <div className="cadre">
@@ -360,11 +638,55 @@ export function App(): ReactElement {
             {auDoigt ? 'Touchez l’écran pour activer le son' : 'Cliquez pour activer le son'}
           </span>
           <span className="voile__ligne voile__ligne--pale">
+            {/*
+              La ligne d'aide se **lit dans l'attribution** au lieu d'être
+              écrite : depuis que les touches se règlent, une phrase figée
+              deviendrait un mensonge à la première reconfiguration — et un
+              mensonge sur l'écran d'accueil, c'est-à-dire au seul moment où on
+              le lit.
+            */}
             {auDoigt
-              ? 'Pouce gauche : courir et viser · TIR · SAUT · GREN · VERR fige les pieds'
-              : 'Flèches ou ZQSD · X ou J : tirer · C ou K : sauter · V ou L : grenade · Maj : verrouiller'}
+              ? surLaCarte
+                ? 'Carte : le manche déplace · TIR ou SAUT entre dans le couloir'
+                : 'Pouce gauche : courir et viser · TIR · SAUT · GREN · VERR fige les pieds'
+              : `${nommerTouche(attribution.gauche[0])}${nommerTouche(attribution.bas[0])}`
+                + `${nommerTouche(attribution.haut[0])}${nommerTouche(attribution.droite[0])}`
+                + ` courir et viser · ${nommerTouche(attribution.tir[0])} tirer`
+                + ` · ${nommerTouche(attribution.saut[0])} sauter`
+                + ` · ${nommerTouche(attribution.grenade[0])} grenade`
+                + ` · ${nommerTouche(attribution.verrou[0])} verrou · Échap menu`}
           </span>
         </button>
+      )}
+      {/*
+        Le bouton de pause du pouce, en haut à droite.
+        Le manche flottant occupe les 82 % bas de la moitié gauche et la grappe
+        le coin bas droit : le haut de l'écran est la seule bande qu'aucun pouce
+        ne traverse en jouant. À droite plutôt qu'à gauche, parce que c'est la
+        main qui n'est pas en train de diriger.
+      */}
+      {auDoigt && !portrait && !menu && issue === 'aucune' && (
+        <button
+          type="button"
+          className="bouton-pause"
+          aria-label="Mettre en pause"
+          onClick={basculerMenu}
+        >
+          <span aria-hidden="true">❙❙</span>
+        </button>
+      )}
+      {menu && (
+        <Pause
+          auDoigt={auDoigt}
+          attribution={attribution}
+          surAttribution={changerAttribution}
+          surReprendre={basculerMenu}
+          surCarte={surLaCarte ? undefined : retournerALaCarte}
+          volumeMusique={volMusique}
+          volumeBruitages={volBruitages}
+          surVolumeMusique={changerVolumeMusique}
+          surVolumeBruitages={changerVolumeBruitages}
+        />
       )}
       {issue !== 'aucune' && !portrait && (
         <button type="button" className="voile" onClick={() => relancer.current?.()}>
@@ -372,7 +694,12 @@ export function App(): ReactElement {
             {issue === 'gagne' ? 'Couloir franchi' : 'Plus de vies'}
           </span>
           <span className="voile__ligne">
-            {auDoigt ? 'Touchez pour rejouer' : 'Cliquez pour rejouer'}
+            {/*
+              On repart par la carte, pas en relançant sur place : c'est là que
+              le couloir suivant vient de s'ouvrir, et c'est la seule façon de
+              le voir s'ouvrir.
+            */}
+            {auDoigt ? 'Touchez pour revenir à la carte' : 'Cliquez pour revenir à la carte'}
           </span>
         </button>
       )}

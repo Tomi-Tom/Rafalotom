@@ -117,8 +117,16 @@ export const AMORCE_LANCER = 8;
 /** Rendu seul : la première image de la balle est remplacée par un disque. */
 export const FLASH_BOUCHE = 2;
 
-/** L'apport de traumatisme d'une explosion. Cumulatif, borné par le rendu. */
-export const TRAUMA_GRENADE = 64;
+/**
+ * L'apport de traumatisme d'une explosion. Cumulatif, borné par le rendu.
+ *
+ * 64 donnait `4 × 64² / 255² = 0,25 px`, arrondi à **zéro** : la grenade ne
+ * secouait rien. Voir la table des doses dans `impact.ts` — la courbe du rendu
+ * est quadratique, et en dessous de 128 elle rend zéro. 200 vaut deux pixels,
+ * soit le double d'un homme abattu : une explosion doit se distinguer d'une
+ * balle sans pour autant saturer.
+ */
+export const TRAUMA_GRENADE = 200;
 
 /**
  * Le rebond, `×3/8 = 0,375`, en décalage seul.

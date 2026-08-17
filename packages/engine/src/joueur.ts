@@ -167,8 +167,18 @@ export const VISEE_CANON_PAR_ORIENTATION: Readonly<Int32Array> = Int32Array.of(
  */
 export const GRAVITE_MONTEE = 76;
 
-/** ×1,605 la montée. Descente en quatorze images contre dix-huit à la montée. */
-export const GRAVITE_DESCENTE = 122;
+/**
+ * **Exactement le double de la montée.** `× 2` et non `× 1,6`.
+ *
+ * À 122, la chute prenait dix-sept images pour dix-huit de montée : le saut
+ * était presque symétrique, donc il traînait. Trente-sept images de vol, c'est
+ * plus de six dixièmes de seconde pendant lesquelles un jeu qui tue en un coup
+ * ne vous rend pas la main. Le doublement ramène la chute à quatorze images
+ * sans toucher à l'apogée (45,6 px) : on monte pareil, on retombe comme une
+ * pierre — l'asymétrie est une affordance de contrôle, et la sous-doser
+ * revenait à ne pas l'avoir.
+ */
+export const GRAVITE_DESCENTE = 2 * GRAVITE_MONTEE;
 
 /**
  * `-1368`, et il est écrit comme un produit exprès.
@@ -183,20 +193,44 @@ export const V_SAUT = -18 * GRAVITE_MONTEE;
 export const V_SAUT_COUPE = -10 * GRAVITE_MONTEE;
 
 /**
- * La fenêtre de flottement au sommet : sous une unité de vitesse, la gravité
- * est divisée par deux.
+ * La fenêtre de flottement au sommet : sous **un demi**-pixel par image, la
+ * gravité est divisée par deux.
  *
  * Une seule gravité, décalée d'un bit — pas de troisième constante. Le décalage
- * est exact en Q24.8, et les cinq images gagnées au sommet sont exactement ce
- * qui rend la correction de trajectoire possible en l'air.
+ * est exact en Q24.8.
+ *
+ * Le seuil valait `UN`, et la spécification lui prêtait « +5 images » au
+ * sommet. Compté sur la simulation, il en offrait **onze** : la fenêtre
+ * `|vy| < 1 px/image` est traversée à demi-gravité des deux côtés, ce qui
+ * double sa largeur apparente. Onze images de planement au sommet d'un saut de
+ * trente-sept, ça ne s'appelle plus une fenêtre de correction, ça s'appelle
+ * flotter. À `UN >> 1` on en garde **quatre** — assez pour rattraper une
+ * trajectoire, trop peu pour qu'on sente le personnage suspendu.
  */
-export const SEUIL_FLOTTEMENT = UN;
+export const SEUIL_FLOTTEMENT = UN >> 1;
 
-/** 2,00 px/image. Aucune accélération, aucune friction, aucun reste sous-pixel. */
-export const MARCHE = 2 * UN;
+/**
+ * 3,00 px/image — 180 px/s. Aucune accélération, aucune friction, aucun reste
+ * sous-pixel : c'est toujours un entier de pixels par image.
+ *
+ * Elle valait 2,00, héritée du désassemblage de 1988 (1 px/image) simplement
+ * doublé. Ce doublement n'a jamais été jugé à l'écran, et à 320 px de large il
+ * ne suffit pas : traverser le cadre prenait 2,67 s, et le couloir entier
+ * 45 s de marche pure — 101 s en jeu, alors que la porte du prototype vise
+ * 60 à 90 s. On avançait sans jamais avoir l'impression de courir.
+ *
+ * À 3,00 le cadre se traverse en 1,78 s et le couloir tombe à 30 s de marche.
+ * Trois et pas 2,5 : un demi-pixel par image ferait alterner les pas de 2 et
+ * 3 px à l'écran, et cette alternance se voit à l'échelle entière ×4.
+ */
+export const MARCHE = 3 * UN;
 
-/** La moitié, accroupi. */
-export const MARCHE_ACCROUPI = UN;
+/**
+ * 1,50 px/image, la moitié — et le seul endroit du personnage où un demi-pixel
+ * est acceptable : accroupi, on ne parcourt jamais assez de distance pour que
+ * l'alternance 1-2 px devienne un défilement saccadé.
+ */
+export const MARCHE_ACCROUPI = MARCHE >> 1;
 
 /** Le soubresaut à l'entrée dans `Touche`. Mise en scène, pas physique. */
 export const V_POP_MORT = -2 * UN;

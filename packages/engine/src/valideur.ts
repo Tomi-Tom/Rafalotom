@@ -13,8 +13,9 @@
  * regardant un guetteur tomber dans le vide.
  */
 
+import { CATALOGUE_NIVEAUX, NB_NIVEAUX } from './niveaux/catalogue.js';
 import type { Apparition, Decor, Mesure, Partition, Vague } from './partition.js';
-import { CATALOGUE, camXMax, resoudreX, ySolSous } from './partition.js';
+import { CATALOGUE, TITRE_MAX, camXMax, resoudreX, ySolSous } from './partition.js';
 import { HAUTEUR_ECRAN, HAUTEUR_PERSONNAGE, LARGEUR_ECRAN } from './reglages.js';
 
 export interface ErreurPartition {
@@ -192,6 +193,8 @@ export function validerPartition(p: Partition, d: Decor): ErreurPartition[] {
     return erreurs;
   }
 
+  validerFiche(p, dire);
+
   const limite = camXMax(p.largeurPx);
   let nbFins = 0;
 
@@ -256,6 +259,43 @@ export function validerPartition(p: Partition, d: Decor): ErreurPartition[] {
 }
 
 type Dire = (regle: string, mesure: number, message: string) => void;
+
+// ─── V19 — la fiche de carte ────────────────────────────────────────────────
+
+/**
+ * Le titre et l'ordre, croisés avec le catalogue.
+ *
+ * Trois choses peuvent mal tourner, et les trois se voient à l'écran plutôt que
+ * dans la console : un titre trop long mord sur le nœud voisin, un titre en
+ * minuscules ou accentué se dessine en espaces (la police a quarante et un
+ * glyphes, pas cent), et un ordre qui ne désigne pas la bonne fiche met le
+ * niveau sous le mauvais nœud. Aucune des trois ne fait planter le jeu, et
+ * c'est précisément pourquoi il faut un test : elles passeraient inaperçues
+ * jusqu'à ce que quelqu'un regarde la carte.
+ */
+function validerFiche(p: Partition, dire: Dire): void {
+  if (!entier(p.ordre) || p.ordre < 1 || p.ordre > NB_NIVEAUX) {
+    dire('V19', -1, `ordre ${String(p.ordre)} hors de [1, ${NB_NIVEAUX}]`);
+    return;
+  }
+  if (typeof p.titre !== 'string' || p.titre.length === 0 || p.titre.length > TITRE_MAX) {
+    dire('V19', -1, `titre "${String(p.titre)}" : 1 a ${TITRE_MAX} caracteres attendus`);
+    return;
+  }
+  for (let k = 0; k < p.titre.length; k += 1) {
+    const c = p.titre.charCodeAt(k);
+    const majuscule = c >= 65 && c <= 90;
+    if (!majuscule && c !== 32) {
+      dire('V19', -1, `titre : caractere non majuscule ASCII en position ${k}`);
+      return;
+    }
+  }
+  const fiche = CATALOGUE_NIVEAUX[p.ordre - 1];
+  if (fiche === undefined) return;
+  if (fiche.titre !== p.titre) {
+    dire('V19', -1, `titre "${p.titre}" ne vaut pas "${fiche.titre}" au catalogue`);
+  }
+}
 
 // ─── V11 — le verrou ────────────────────────────────────────────────────────
 

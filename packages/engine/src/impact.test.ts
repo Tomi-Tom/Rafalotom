@@ -17,11 +17,14 @@ import {
   cumulerTrauma,
   DECALAGE_CLIGNOTEMENT,
   decroitreTrauma,
+  enFlash,
   GEL_MORT,
   GEL_TOUCHE,
   geler,
+  joueurEnFlash,
   joueurVisible,
   dansLeVide,
+  RALLONGE_FLASH,
   pasImpact,
   pousser,
   premierContactNuisible,
@@ -214,6 +217,72 @@ describe('le hitstop', () => {
   });
 });
 
+// ─── Le flash blanc ─────────────────────────────────────────────────────────
+
+describe('le flash blanc', () => {
+  it('couvre le gel et le prolonge de quatre images, pas une de plus', () => {
+    // Le flash est là pour survivre au dégel : pendant le hitstop l'image est
+    // arrêtée, et un blanc sur une image arrêtée ne dit pas « ça vient de
+    // bouger ». Ce sont les quatre images d'après, celles où la victime repart,
+    // qui font lire le coup.
+    const s = plaine();
+    const i = fantassin(s, 400);
+    s.m.s[SCA.numeroImage] = 100;
+    geler(s.m, i, GEL_TOUCHE);
+    for (let n = 0; n < GEL_TOUCHE + RALLONGE_FLASH; n += 1) {
+      s.m.s[SCA.numeroImage] = 100 + n;
+      expect(enFlash(s.m, i), `image ${n}`).toBe(true);
+    }
+    s.m.s[SCA.numeroImage] = 100 + GEL_TOUCHE + RALLONGE_FLASH;
+    expect(enFlash(s.m, i)).toBe(false);
+  });
+
+  it('dure une image de plus quand le gel dure une image de plus', () => {
+    // Il s'accorde au hitstop au lieu de vivre sa vie : deux sur un blessé,
+    // trois sur un tué, et le blanc suit sans qu'on ait à le régler deux fois.
+    const s = plaine();
+    const i = fantassin(s, 400);
+    s.m.s[SCA.numeroImage] = 100;
+    geler(s.m, i, GEL_MORT);
+    s.m.s[SCA.numeroImage] = 100 + GEL_MORT + RALLONGE_FLASH - 1;
+    expect(enFlash(s.m, i)).toBe(true);
+    s.m.s[SCA.numeroImage] = 100 + GEL_MORT + RALLONGE_FLASH;
+    expect(enFlash(s.m, i)).toBe(false);
+  });
+
+  it('laisse noirs les premiers instants d’une entité que personne n’a touchée', () => {
+    // Le piège du compteur absolu : `gelJusqua` vaut zéro tant qu'aucun coup
+    // n'est porté, et `image < 0 + 4` serait vrai aux quatre premières images
+    // de la partie — tout l'écran naîtrait blanc.
+    const s = plaine();
+    const i = fantassin(s, 400);
+    for (let n = 0; n <= RALLONGE_FLASH; n += 1) {
+      s.m.s[SCA.numeroImage] = n;
+      expect(enFlash(s.m, i), `image ${n}`).toBe(false);
+    }
+  });
+
+  it('donne au joueur les quatre images de rallonge, et rien d’autre', () => {
+    // Il n'a pas de gel — l'invariant du domaine — donc il n'a que la rallonge.
+    // Bref, et c'est bien ce qu'on veut : il meurt en un coup, le blanc annonce
+    // la mort, il ne la raconte pas.
+    const s = plaine();
+    stabiliser(s);
+    fantassin(s, 100);
+    const i = entiteDe(s.jo, 0);
+    expect(joueurEnFlash(s.m, i)).toBe(false);
+    pasImpact(s.m, s.d, s.jo, 0, s.file);
+    expect(s.m.c.etat[i]).toBe(ETAT.TOUCHE);
+    const debut = s.m.s[SCA.numeroImage]!;
+    for (let n = 0; n < RALLONGE_FLASH; n += 1) {
+      s.m.s[SCA.numeroImage] = debut + n;
+      expect(joueurEnFlash(s.m, i), `image ${n}`).toBe(true);
+    }
+    s.m.s[SCA.numeroImage] = debut + RALLONGE_FLASH;
+    expect(joueurEnFlash(s.m, i)).toBe(false);
+  });
+});
+
 // ─── La détection ───────────────────────────────────────────────────────────
 
 describe('la détection de contact', () => {
@@ -368,15 +437,18 @@ describe('le coup encaissé', () => {
 // ─── Le traumatisme ─────────────────────────────────────────────────────────
 
 describe('le traumatisme', () => {
-  it('s’éteint en vingt-six images depuis une demi-secousse', () => {
-    expect(TRAUMA_DECROISSANCE).toBe(5);
+  // Réglage du 17/08 : les doses ont triplé — elles rendaient zéro pixel sous la
+  // loi quadratique du rendu — donc la décroissance passe de 5 à 8 par image,
+  // sinon deux morts coup sur coup laissent l'écran trembler une demi-seconde.
+  it('s’éteint en trente-deux images depuis la secousse pleine', () => {
+    expect(TRAUMA_DECROISSANCE).toBe(8);
     let t = TRAUMA_MORT_JOUEUR;
     let n = 0;
     while (t > 0 && n < 200) {
       t = decroitreTrauma(t);
       n += 1;
     }
-    expect(n).toBe(26);
+    expect(n).toBe(32);
   });
 
   it('se cumule et se borne à un', () => {

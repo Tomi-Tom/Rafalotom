@@ -1,0 +1,206 @@
+{
+  "id": "couloir-03",
+  "titre": "LE TREUIL",
+  "ordre": 3,
+  "largeurPx": 4480,
+  "fond": {
+    "graine": 11421,
+    "hMin": [18, 10, 10, 8, 5],
+    "hMax": [56, 34, 40, 28, 5],
+    "densite": [1, 2, 1, 2, 4]
+  },
+  "decor": {
+    "id": "decor-03",
+    "largeurPx": 4480,
+    "hauteurPx": 180,
+    "sol": [
+      [0, 620, 144],
+      [620, 668, -1],
+      [668, 1100, 144],
+      [1100, 1148, -1],
+      [1148, 1560, 144],
+      [1560, 2000, 120],
+      [2000, 2048, -1],
+      [2048, 2400, 120],
+      [2400, 2448, -1],
+      [2448, 2900, 120],
+      [2900, 3340, 144],
+      [3340, 3388, -1],
+      [3388, 3800, 144],
+      [3800, 3848, -1],
+      [3848, 4480, 144]
+    ],
+    "blocs": [
+      [900, 112, 52, 32],
+      [1800, 88, 56, 32],
+      [2700, 88, 52, 32],
+      [3500, 112, 60, 32]
+    ],
+    "deco": [
+      ["grillage", 660, 144],
+      ["poteau", 800, 144],
+      ["grillage", 1140, 144],
+      ["barils", 1300, 144],
+      ["poteau", 1700, 120],
+      ["grillage", 2040, 120],
+      ["panneau", 2200, 120],
+      ["grillage", 2440, 120],
+      ["barils", 2600, 120],
+      ["antenne", 2740, 88],
+      ["poteau", 3100, 144],
+      ["grillage", 3380, 144],
+      ["antenne", 3540, 112],
+      ["grillage", 3840, 144],
+      ["barils", 4200, 144]
+    ]
+  },
+  "mesures": [
+    {
+      "camX": 80,
+      "note": "I - court et hache : un seul ennemi, pour poser le pas",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 300,
+      "note": "I - deux au-dela du trou : il faut sauter pour repondre",
+      "entrees": [
+        { "e": "fantassin", "x": "+60" },
+        { "e": "fantassin", "x": "+120", "delai": 40 }
+      ]
+    },
+    {
+      "camX": 560,
+      "note": "I - un dans le dos, le trou entre lui et toi",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite" }]
+    },
+    {
+      "camX": 700,
+      "note": "II - le seul perchoir du premier tiers",
+      "entrees": [{ "e": "guetteur", "x": 920, "y": 112 }]
+    },
+    {
+      "camX": 960,
+      "note": "II - un timide : il recule, il faut aller le chercher",
+      "entrees": [{ "e": "fantassin", "x": "+40", "variante": 2 }]
+    },
+    {
+      "camX": 1180,
+      "note": "II - pince par-dessus le second trou",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "-100", "face": "droite", "delai": 40 }
+      ]
+    },
+    {
+      "camX": 1480,
+      "note": "II - VERROU 1, long : trois vagues, six ennemis, un perchoir",
+      "verrou": {
+        "camera": 1480,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+40" },
+              { "e": "fantassin", "x": "-40", "face": "droite" }
+            ]
+          },
+          {
+            "grace": 45,
+            "entrees": [
+              { "e": "fantassin", "x": "+60" },
+              { "e": "fantassin", "x": "-60", "face": "droite", "variante": 2 }
+            ]
+          },
+          {
+            "grace": 45,
+            "entrees": [
+              { "e": "guetteur", "x": 1820, "y": 88, "maitre": true },
+              { "e": "fantassin", "x": "+40", "variante": 2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 2100,
+      "note": "III - respiration : reprise apres le trou du milieu",
+      "reprise": true
+    },
+    {
+      "camX": 2140,
+      "note": "IV - un devant, pour rouvrir la marche",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 2360,
+      "note": "IV - un timide dans le dos, avant le verrou",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite", "variante": 2 }]
+    },
+    {
+      "camX": 2500,
+      "note": "IV - VERROU 2 : la moitie du couloir se joue ici",
+      "verrou": {
+        "camera": 2500,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+40" },
+              { "e": "fantassin", "x": "-40", "face": "droite" }
+            ]
+          },
+          {
+            "grace": 50,
+            "entrees": [
+              { "e": "fantassin", "x": "+80" },
+              { "e": "fantassin", "x": "-110", "face": "droite", "variante": 2 }
+            ]
+          },
+          {
+            "grace": 50,
+            "entrees": [
+              { "e": "guetteur", "x": 2720, "y": 88, "maitre": true },
+              { "e": "fantassin", "x": "+40", "variante": 2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 2960,
+      "note": "V - la remontee, un devant",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 3180,
+      "note": "V - un dans le dos pendant la remontee",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite" }]
+    },
+    {
+      "camX": 3300,
+      "note": "V - dernier perchoir, au-dessus du trou",
+      "entrees": [{ "e": "guetteur", "x": 3520, "y": 112 }]
+    },
+    {
+      "camX": 3560,
+      "note": "V - deux timides, la sortie ne se traverse pas en courant",
+      "entrees": [
+        { "e": "fantassin", "x": "+40", "variante": 2 },
+        { "e": "fantassin", "x": "+100", "delai": 45 }
+      ]
+    },
+    {
+      "camX": 3820,
+      "note": "V - un dernier dans le dos, au dernier trou",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite" }]
+    },
+    {
+      "camX": 4020,
+      "note": "V - la sortie n est pas une formalite",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 4120,
+      "note": "fin du treuil",
+      "fin": true
+    }
+  ]
+}

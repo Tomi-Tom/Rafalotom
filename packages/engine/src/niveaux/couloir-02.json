@@ -1,0 +1,185 @@
+{
+  "id": "couloir-02",
+  "titre": "LA COULEE",
+  "ordre": 2,
+  "largeurPx": 5120,
+  "fond": {
+    "graine": 31281,
+    "hMin": [8, 14, 6, 4, 5],
+    "hMax": [30, 72, 26, 18, 5],
+    "densite": [1, 1, 2, 3, 4]
+  },
+  "decor": {
+    "id": "decor-02",
+    "largeurPx": 5120,
+    "hauteurPx": 180,
+    "sol": [
+      [0, 880, 152],
+      [880, 928, -1],
+      [928, 1400, 152],
+      [1400, 1900, 120],
+      [1900, 1948, -1],
+      [1948, 2500, 120],
+      [2500, 3100, 88],
+      [3100, 3148, -1],
+      [3148, 3800, 88],
+      [3800, 4300, 56],
+      [4300, 4348, -1],
+      [4348, 5120, 56]
+    ],
+    "blocs": [
+      [520, 120, 52, 32],
+      [1150, 120, 56, 32],
+      [1620, 88, 52, 32],
+      [2200, 88, 56, 32],
+      [2700, 56, 52, 32],
+      [3000, 56, 52, 32],
+      [3560, 56, 60, 32],
+      [4000, 32, 52, 32],
+      [4600, 32, 60, 32]
+    ],
+    "deco": [
+      ["poteau", 300, 152],
+      ["barils", 700, 152],
+      ["grillage", 920, 152],
+      ["poteau", 1300, 152],
+      ["panneau", 1800, 120],
+      ["grillage", 1940, 120],
+      ["barils", 2300, 120],
+      ["antenne", 2740, 56],
+      ["grillage", 3140, 88],
+      ["poteau", 3300, 88],
+      ["antenne", 4040, 32],
+      ["grillage", 4340, 56],
+      ["barils", 4900, 56]
+    ]
+  },
+  "mesures": [
+    {
+      "camX": 100,
+      "note": "I - la coulee monte : un seul fantassin pour lire le sol",
+      "entrees": [{ "e": "fantassin", "x": "+40" }]
+    },
+    {
+      "camX": 360,
+      "note": "I - premier perchoir, bas : la diagonale s apprend ici",
+      "entrees": [{ "e": "guetteur", "x": 540, "y": 120 }]
+    },
+    {
+      "camX": 620,
+      "note": "I - la paire, decalee, juste avant le premier trou",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "+100", "delai": 40 }
+      ]
+    },
+    {
+      "camX": 860,
+      "note": "II - sentinelle dans le dos, au bord du trou",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite", "variante": 3 }]
+    },
+    {
+      "camX": 980,
+      "note": "II - guetteur lent : le telegraphe long, en pleine montee",
+      "entrees": [{ "e": "guetteur", "x": 1180, "y": 120, "variante": 2 }]
+    },
+    {
+      "camX": 1240,
+      "note": "II - un agressif : il ferme la distance pendant la marche",
+      "entrees": [{ "e": "fantassin", "x": "+40", "variante": 1 }]
+    },
+    {
+      "camX": 1560,
+      "note": "II - VERROU 1, court : deux au sol, puis le perchoir",
+      "verrou": {
+        "camera": 1560,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+80" },
+              { "e": "fantassin", "x": "-40", "face": "droite" }
+            ]
+          },
+          {
+            "grace": 45,
+            "entrees": [{ "e": "guetteur", "x": 1640, "y": 88, "maitre": true }]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 1960,
+      "note": "III - respiration : reprise juste apres le second trou",
+      "reprise": true
+    },
+    {
+      "camX": 2000,
+      "note": "IV - le palier : un guetteur seul, en hauteur",
+      "entrees": [{ "e": "guetteur", "x": 2230, "y": 88 }]
+    },
+    {
+      "camX": 2260,
+      "note": "IV - pince au sol pendant que le guetteur tient le haut",
+      "entrees": [
+        { "e": "fantassin", "x": "+40" },
+        { "e": "fantassin", "x": "-40", "face": "droite", "delai": 45 }
+      ]
+    },
+    {
+      "camX": 2480,
+      "note": "IV - troisieme etage : le perchoir passe au-dessus",
+      "entrees": [{ "e": "guetteur", "x": 2726, "y": 56 }]
+    },
+    {
+      "camX": 2800,
+      "note": "IV - guetteur a rafale doublee, sur le meme etage",
+      "entrees": [{ "e": "guetteur", "x": 3026, "y": 56, "variante": 1 }]
+    },
+    {
+      "camX": 3240,
+      "note": "IV - un dans le dos, juste avant le verrou",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite" }]
+    },
+    {
+      "camX": 3480,
+      "note": "IV - VERROU 2 : la tourelle en maitre, sur le perchoir haut",
+      "verrou": {
+        "camera": 3480,
+        "vagues": [
+          {
+            "entrees": [
+              { "e": "fantassin", "x": "+60" },
+              { "e": "fantassin", "x": "-40", "face": "droite", "variante": 1 }
+            ]
+          },
+          {
+            "grace": 50,
+            "entrees": [
+              { "e": "guetteur", "x": 3590, "y": 56, "variante": 3, "maitre": true }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "camX": 3800,
+      "note": "V - la crete : perchoir le plus haut du couloir",
+      "entrees": [{ "e": "guetteur", "x": 4026, "y": 32 }]
+    },
+    {
+      "camX": 4300,
+      "note": "V - un agressif dans le dos, au dernier trou",
+      "entrees": [{ "e": "fantassin", "x": "-40", "face": "droite", "variante": 1 }]
+    },
+    {
+      "camX": 4420,
+      "note": "V - le dernier guetteur, sur la passerelle de sortie",
+      "entrees": [{ "e": "guetteur", "x": 4630, "y": 32 }]
+    },
+    {
+      "camX": 4720,
+      "note": "fin de la coulee",
+      "fin": true
+    }
+  ]
+}

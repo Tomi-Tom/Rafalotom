@@ -392,8 +392,12 @@ describe('hors de l’archétype du genre', () => {
 });
 
 describe('la palette', () => {
-  it('a douze couleurs nommées, et une seule source', () => {
-    expect(NB_COULEURS).toBe(12);
+  it('a douze couleurs du monde plus le blanc du flash, et une seule source', () => {
+    // Treize et non douze depuis que le flash d'impact existe. Le treizième
+    // indice n'est pas une couleur de plus dans le cadre : c'est celui qu'une
+    // entité emprunte quatre à sept images après avoir été touchée, et qu'elle
+    // rend aussitôt. Aucun squelette, aucun plan, aucune tuile ne le porte.
+    expect(NB_COULEURS).toBe(13);
     expect(PALETTE.length).toBe(NB_COULEURS);
     expect(LUMA.length).toBe(NB_COULEURS);
     expect(NOMS_COULEUR.length).toBe(NB_COULEURS);
@@ -417,6 +421,27 @@ describe('la palette', () => {
     const decor = Math.max(LUMA[COULEUR.NUIT]!, LUMA[COULEUR.ARDOISE]!, LUMA[COULEUR.BASALTE]!, LUMA[COULEUR.BRUME]!);
     const entite = Math.min(LUMA[COULEUR.JADE]!, LUMA[COULEUR.ROSE]!);
     expect(entite - decor).toBeGreaterThanOrEqual(SEUIL_ECART);
+  });
+
+  it('garde le blanc du flash lisible contre toutes les grandes surfaces d’entité', () => {
+    // L'arbitrage A1 fait du flash un simple indice de palette — `tint` est un
+    // produit et ne sait pas éclaircir. Encore faut-il que l'indice se voie :
+    // on le **vérifie** contre chaque corps et chaque membre des trois
+    // squelettes, à la même barre de vingt points que l'écart entité/décor.
+    for (const sq of [SQUELETTE_HEROS, SQUELETTE_FANTASSIN, SQUELETTE_GUETTEUR]) {
+      for (const c of [sq.couleurCorps, sq.couleurMembre]) {
+        expect(
+          LUMA[COULEUR.BLANC]! - LUMA[c]!,
+          `contre ${NOMS_COULEUR[c]}`,
+        ).toBeGreaterThanOrEqual(SEUIL_ECART);
+      }
+    }
+    // Et il est le point le plus clair du cadre : rien, décor ou entité, ne
+    // peut être pris pour un flash.
+    for (let c = 0; c < NB_COULEURS; c += 1) {
+      if (c === COULEUR.BLANC) continue;
+      expect(LUMA[COULEUR.BLANC]!, `contre ${NOMS_COULEUR[c]}`).toBeGreaterThan(LUMA[c]!);
+    }
   });
 
   it('a un contour vraiment noir', () => {

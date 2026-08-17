@@ -22,15 +22,21 @@
  * 5. **Zéro allocation.** On remplit en place et on remet `nb` à zéro. Une
  *    liste fraîche par image, c'est trente-six mille allocations par seconde.
  *
- * ─── CE QUE CE FICHIER N'ÉMET PAS, ET POURQUOI ──────────────────────────────
+ * ─── LES CINQ PLANS, ET POURQUOI ILS SONT ENFIN ICI ─────────────────────────
  *
- * **Les trois plans de parallaxe.** L'arrondi de la caméra appartient au rendu,
- * qui le fait **par plan séparément** : un plan à demi-vitesse d'une caméra déjà
- * arrondie à l'entier avance d'un demi-pixel arrondi, c'est-à-dire de zéro ou de
- * un selon la parité, et le fond se met à vibrer sur place. Le moteur ne peut
- * pas arrondir une fois pour quatre vitesses différentes ; il donne donc la
- * caméra en Q24.8 (`camera.ts`) et laisse les fonds au client. Leurs trois
- * couches sortent vides, bornes comprises.
+ * Ce fichier a longtemps renvoyé les fonds au client au motif que « l'arrondi de
+ * la caméra appartient au rendu ». C'était faux, et ça se voyait : les trois
+ * couches de fond sortaient vides et le ciel était un aplat. `camera.ts` publie
+ * `camX` **en Q24.8, avant arrondi** — le moteur a donc tout ce qu'il faut pour
+ * plancher-arrondir plan par plan lui-même, ce que `fond.ts` fait maintenant en
+ * trois caractères par plan.
+ *
+ * Cinq plans dans trois couches : l'énumération `COUCHE` est figée au premier
+ * commit et n'offre que `fond3`, `fond2`, `fond1`. **L'ordre d'émission est
+ * l'ordre de dessin** ; rien n'interdit d'émettre deux plans dans une même
+ * couche, la borne ne sert qu'à poser le mode de fusion.
+ *
+ * ─── CE QUE CE FICHIER N'ÉMET TOUJOURS PAS ──────────────────────────────────
  *
  * **La secousse.** Elle est ajoutée par le peintre, et là seulement. Si elle
  * entrait ici, elle entrerait dans les positions, donc dans ce que le joueur
@@ -59,8 +65,27 @@ import { COUCHE, FORME, NB_COUCHES, NB_ENTITES, type ListeDessin } from './contr
 import { DECALAGE_TUILE, TUILE_DRAPEAU, drapeauTuile, type Decor } from './decor.js';
 import { GENRE, SCA } from './entites.js';
 import { ARCHETYPE, archetypeDe, poseEnnemi } from './ennemis.js';
+import { enFlash, joueurEnFlash } from './impact.js';
+import {
+  BASE_Y,
+  CIEL,
+  COULEUR_PLAN,
+  FOND_DEFAUT,
+  HAUTEUR_BANDE,
+  LARGEUR,
+  NB_BANDES_CIEL,
+  NB_PLANS,
+  PERIODE,
+  PLAN_MASSE,
+  decalPlanX,
+  decalPlanY,
+  hauteurColonne,
+  modulo,
+  plancherDiv,
+  type Fond,
+} from './fond.js';
 import { CHAMP, ETAT, entiteDe, lire } from './joueur.js';
-import { COULEUR } from './palette.js';
+import { COULEUR, NB_COULEURS } from './palette.js';
 import type { Partie } from './pas.js';
 import { A, SURCOUCHE, pose, poseNommee } from './pose.js';
 import { POSE_LONGUEUR } from './poses.js';
@@ -156,6 +181,28 @@ function emettre(
   l.nb = i + 1;
 }
 
+/**
+ * Un quadrilatère droit, en pixels d'écran, pour les écrans qui ne sont pas le
+ * jeu.
+ *
+ * La carte et la police remplissent **la même** `ListeDessin` que la partie :
+ * c'est ce qui leur donne gratuitement le peintre, la mise à l'échelle entière,
+ * la palette et le letterboxing. Leur ouvrir `emettre` en entier n'aurait pas de
+ * sens — elles n'ont ni angle, ni alpha, ni disque — et leur laisser écrire les
+ * tableaux à la main non plus : la borne de capacité doit rester à un seul
+ * endroit.
+ */
+export function emettreQuad(
+  l: ListeDessin,
+  x: number,
+  y: number,
+  largeur: number,
+  hauteur: number,
+  couleur: number,
+): void {
+  emettre(l, FORME.quad, x, y, largeur, hauteur, 0, couleur);
+}
+
 // ─── Les angles ─────────────────────────────────────────────────────────────
 
 /**
@@ -222,8 +269,14 @@ function segment(
  * Les membres **éloignés** passent en premier, décalés de `ecartF` vers
  * l'arrière : c'est la profondeur feinte du squelette, et elle coûte une
  * soustraction plutôt qu'une seconde palette.
+ *
+ * **Exportée pour la carte**, et pour elle seule. Le personnage qui marche d'un
+ * nœud à l'autre est le personnage du jeu : mêmes tables d'angles, même
+ * squelette, même miroir. En dessiner un second, fût-il plus simple, c'est
+ * s'engager à le régler deux fois — et le jour où la foulée du héros change,
+ * celui de la carte garde l'ancienne pour toujours.
  */
-function pantin(
+export function pantin(
   l: ListeDessin,
   sq: Squelette,
   angles: Int32Array,
@@ -232,13 +285,21 @@ function pantin(
   dir: number,
   camXQ: number,
   camYQ: number,
+  flash = false,
 ): void {
   cinematique(sq, angles, POINTS);
   const px = (p: number): number => POINTS[p * 2]!;
   const py = (p: number): number => POINTS[p * 2 + 1]!;
 
-  const membre = sq.couleurMembre;
-  const corps = sq.couleurCorps;
+  // Le flash d'impact, et **toute** la géométrie de ce fichier reste la même :
+  // c'est un indice de palette qui change, rien de plus. C'est le gain que
+  // l'arbitrage A1 avait annoncé — `tint` est un produit et ne sait pas
+  // éclaircir, donc avec un atlas il aurait fallu une silhouette blanche par
+  // trame. Les seize pièces prennent le même indice, visière comprise : c'est
+  // la découpe d'un seul tenant qui se lit, plus que la clarté.
+  const membre = flash ? COULEUR.BLANC : sq.couleurMembre;
+  const corps = flash ? COULEUR.BLANC : sq.couleurCorps;
+  const accent = flash ? COULEUR.BLANC : sq.couleurAccent;
   const seg = (lx: number, ly: number, a: number, lg: number, s: number, c: number): void =>
     segment(l, xQ, yQ, dir, camXQ, camYQ, lx, ly, a, lg, s, sq, c);
 
@@ -281,7 +342,7 @@ function pantin(
   }
   // La visière part du centre de la tête vers l'avant : elle indique la
   // direction du regard mieux qu'un visage de quatre pixels.
-  seg(px(PT.TETE), py(PT.TETE), 0, sq.teteR, SEG.VISIERE, sq.couleurAccent);
+  seg(px(PT.TETE), py(PT.TETE), 0, sq.teteR, SEG.VISIERE, accent);
 }
 
 /** Vrai si le pantin planté en `(xEcran, yEcran)` peut encore toucher le cadre. */
@@ -348,13 +409,80 @@ function pastille(
 // ─── Le décor ───────────────────────────────────────────────────────────────
 
 /**
- * Le décor visible, **par suites de tuiles** et non tuile par tuile.
+ * Les quatre couleurs du terrain, **paliers d'ombre compris**.
+ *
+ * Le terrain partage la bande de jeu avec les entités : il est donc plafonné
+ * plus bas que les plans lointains, et il est le plus sombre du cadre. Le corps
+ * de tuile solide descend de `BASALTE` (26,2) à `NUIT` palier 5 (**7,8**), le
+ * corps de plateforme d'`ARDOISE` (17,2) à son palier 3 (**14,8**).
+ *
+ * **La lèvre n'est pas une bordure, c'est une information de jeu** : c'est le
+ * pixel qui dit « on tient debout ici », et sur une plateforme traversable c'est
+ * le pixel le plus clair de tout le décor. L'écart lèvre/corps vaut 18,4 et 22,5
+ * points de luma — au-dessus du seuil de 15 qu'un trait d'un pixel réclame avec
+ * sa forme porteuse. Coût : deux quads par suite contiguë au lieu d'un.
+ */
+const CORPS_SOLIDE = COULEUR.NUIT + NB_COULEURS * 5;
+const LEVRE_SOLIDE = COULEUR.BASALTE;
+const CORPS_TRAVERSABLE = COULEUR.ARDOISE + NB_COULEURS * 3;
+const LEVRE_TRAVERSABLE = COULEUR.BRUME;
+
+/** Une lèvre fait un pixel, et c'est tout ce qui la distingue d'un corps. */
+const HAUTEUR_LEVRE = 1;
+
+/**
+ * La couleur d'une tuile, corps ou lèvre. **Zéro veut dire « rien à peindre »**.
+ *
+ * La lèvre n'existe que là où l'on peut effectivement se poser : sous une autre
+ * tuile solide, elle dessinerait un rebord au milieu de la roche et mentirait
+ * sur l'endroit où le pied s'arrête.
+ */
+function couleurTuile(d: Decor, tx: number, ty: number, levre: number): number {
+  const f = drapeauTuile(d, tx, ty);
+  const solide = (f & TUILE_DRAPEAU.SOLIDE) !== 0;
+  const traversable = (f & TUILE_DRAPEAU.TRAVERSABLE) !== 0;
+  if (!solide && !traversable) return 0;
+  if (levre === 0) return solide ? CORPS_SOLIDE : CORPS_TRAVERSABLE;
+  if ((drapeauTuile(d, tx, ty - 1) & TUILE_DRAPEAU.SOLIDE) !== 0) return 0;
+  return solide ? LEVRE_SOLIDE : LEVRE_TRAVERSABLE;
+}
+
+/**
+ * Une rangée de tuiles, **par suites** et non tuile par tuile.
  *
  * Vingt colonnes de sol plein font vingt sprites par ligne si l'on émet
  * naïvement ; fusionnées, elles en font un. C'est le seul endroit où la fusion
  * puisse se faire sans que le rendu ait à décider quoi que ce soit — lui n'a
  * que la liste, il ne sait plus qu'il s'agissait de tuiles.
  */
+function rangee(
+  l: ListeDessin,
+  d: Decor,
+  ty: number,
+  tx0: number,
+  tx1: number,
+  camXPx: number,
+  camYPx: number,
+  levre: number,
+): void {
+  let debut = -1;
+  let teinte = 0;
+  for (let tx = tx0; tx <= tx1 + 1; tx += 1) {
+    const dans = tx >= 0 && tx <= tx1 && tx < d.largeurTuiles;
+    const c = dans ? couleurTuile(d, tx, ty, levre) : 0;
+    if (c === teinte) continue;
+    if (debut >= 0) {
+      emettre(
+        l, FORME.quad,
+        (debut << DECALAGE_TUILE) - camXPx, (ty << DECALAGE_TUILE) - camYPx,
+        (tx - debut) * TUILE, levre !== 0 ? HAUTEUR_LEVRE : TUILE, 0, teinte,
+      );
+    }
+    debut = c !== 0 ? tx : -1;
+    teinte = c;
+  }
+}
+
 function decor(l: ListeDessin, d: Decor, camXPx: number, camYPx: number): void {
   const tx0 = camXPx >> DECALAGE_TUILE;
   const tx1 = (camXPx + LARGEUR_ECRAN) >> DECALAGE_TUILE;
@@ -363,31 +491,118 @@ function decor(l: ListeDessin, d: Decor, camXPx: number, camYPx: number): void {
 
   for (let ty = ty0; ty <= ty1; ty += 1) {
     if (ty < 0 || ty >= d.hauteurTuiles) continue;
-    let debut = -1;
-    let teinte = 0;
-    for (let tx = tx0; tx <= tx1 + 1; tx += 1) {
-      const dans = tx >= 0 && tx <= tx1 && tx < d.largeurTuiles;
-      const f = dans ? drapeauTuile(d, tx, ty) : 0;
-      const c =
-        (f & TUILE_DRAPEAU.SOLIDE) !== 0
-          ? COULEUR.BASALTE
-          : (f & TUILE_DRAPEAU.TRAVERSABLE) !== 0
-            ? COULEUR.ARDOISE
-            : 0;
-      if (c !== 0 && debut < 0) {
-        debut = tx;
-        teinte = c;
-      } else if (c === teinte && debut >= 0) {
-        continue;
-      } else if (debut >= 0) {
-        emettre(
-          l, FORME.quad,
-          (debut << DECALAGE_TUILE) - camXPx, (ty << DECALAGE_TUILE) - camYPx,
-          (tx - debut) * TUILE, TUILE, 0, teinte,
-        );
-        debut = c !== 0 ? tx : -1;
-        teinte = c;
+    // Deux passes sur la rangée : les corps, puis les lèvres. Une seule passe
+    // demanderait de fusionner en même temps deux suites dont les bornes ne
+    // coïncident pas — la lèvre s'arrête là où une tuile en couvre une autre,
+    // pas là où la couleur change.
+    rangee(l, d, ty, tx0, tx1, camXPx, camYPx, 0);
+    rangee(l, d, ty, tx0, tx1, camXPx, camYPx, 1);
+  }
+}
+
+// ─── Le ciel et les cinq plans ──────────────────────────────────────────────
+
+/**
+ * Six bandes de trente pixels, en coordonnées écran, facteur zéro.
+ *
+ * Un aplat plein écran était le seul endroit du jeu où cinquante-sept mille six
+ * cents pixels portaient la même valeur. Six quads en font l'unique gradient du
+ * cadre — luma 9,1 au zénith, 35,4 à l'horizon : la lumière s'accumule en bas,
+ * comme dans un ciel réel.
+ */
+function ciel(l: ListeDessin): void {
+  for (let b = 0; b < NB_BANDES_CIEL; b += 1) {
+    emettre(
+      l, FORME.quad,
+      0, b * HAUTEUR_BANDE, LARGEUR_ECRAN, HAUTEUR_BANDE, 0, CIEL[b]!,
+    );
+  }
+}
+
+/**
+ * Un plan de parallaxe, une colonne par motif visible.
+ *
+ * **L'arrondi se fait ici, sur le produit de ce plan-là et d'aucun autre.**
+ * C'est la seule chose qui, omise, fait scintiller le fond : dériver un plan
+ * d'un autre déjà arrondi propage l'erreur, et les plans se mettent à battre les
+ * uns contre les autres, d'un pixel, à des rythmes différents.
+ */
+function plan(l: ListeDessin, f: Fond, p: number, camXQ: number, camYQ: number): void {
+  const decalX = decalPlanX(camXQ, p);
+  const decalY = decalPlanY(camYQ, p);
+  const periode = PERIODE[p]!;
+  const largeur = LARGEUR[p]!;
+  const base = BASE_Y[p]! - decalY;
+  const densite = f.densite[p]!;
+  const couleur = COULEUR_PLAN[p]!;
+  const c1 = plancherDiv(decalX + LARGEUR_ECRAN, periode);
+  for (let c = plancherDiv(decalX, periode); c <= c1; c += 1) {
+    // La densité éclaircit un plan sans changer sa période : une colonne sur
+    // trois pour les haubans, une sur quatre pour les balises. Faire varier la
+    // période à la place changerait aussi la vitesse apparente du motif.
+    if (densite > 1 && modulo(c, densite) !== 0) continue;
+    const y = base - hauteurColonne(f, p, c);
+    // Le plan de masse descend jusqu'au bas du cadre : sous une crête il y a de
+    // la terre, pas du ciel. Sans lui, les mâts et les balises des plans
+    // suivants — dont les lignes de pose tombent toutes dans sa zone —
+    // flotteraient dans le vide.
+    const hauteur = p === PLAN_MASSE ? HAUTEUR_ECRAN - y : base - y;
+    if (hauteur <= 0) continue;
+    emettre(l, FORME.quad, c * periode - decalX, y, largeur, hauteur, 0, couleur);
+  }
+}
+
+// ─── Les douze tampons de décor du niveau ───────────────────────────────────
+
+/**
+ * Les niveaux déclarent leurs points de repère — c'est ce qui donne son rythme
+ * au couloir — et personne ne les dessinait.
+ *
+ * Cinq générateurs, en quads, émis au facteur 1 **avant** les tuiles : un
+ * tampon est derrière le terrain, pas devant, sans quoi il masquerait le rebord
+ * sur lequel le joueur vise ses sauts. Moyenne 3,6 quads, maximum 6, environ
+ * trois tampons visibles à la fois.
+ */
+const HAUTEUR_MAT = 28;
+const HAUTEUR_ANTENNE = 34;
+
+function tampons(l: ListeDessin, p: Partie, camXPx: number, camYPx: number): void {
+  const liste = p.partition.decor.deco;
+  for (let k = 0; k < liste.length; k += 1) {
+    const t = liste[k]!;
+    const x = t[1] - camXPx;
+    const y = t[2] - camYPx;
+    // Un tampon culminant à trente-quatre pixels : la marge de champ en couvre
+    // largement la hauteur, et un repère hors cadre ne coûte pas un sprite.
+    if (x < -MARGE_CHAMP || x > LARGEUR_ECRAN + MARGE_CHAMP) continue;
+    if (y < -MARGE_CHAMP || y > HAUTEUR_ECRAN + MARGE_CHAMP) continue;
+    const nom = t[0];
+    if (nom === 'poteau') {
+      emettre(l, FORME.quad, x - 1, y - HAUTEUR_MAT, 2, HAUTEUR_MAT, 0, COULEUR.NUIT);
+      emettre(l, FORME.quad, x - 4, y - HAUTEUR_MAT + 4, 8, 2, 0, COULEUR.NUIT);
+    } else if (nom === 'barils') {
+      for (let n = 0; n < 3; n += 1) {
+        const bx = x - 11 + n * 8;
+        emettre(l, FORME.quad, bx, y - 9, 7, 9, 0, COULEUR.NUIT);
+        // Le cerclage est un trait d'un pixel sur sa forme porteuse : il dit
+        // « fût » plutôt que « caisse » pour un quad et sept pixels.
+        emettre(l, FORME.quad, bx, y - 6, 7, 1, 0, COULEUR.ARDOISE);
       }
+    } else if (nom === 'grillage') {
+      emettre(l, FORME.quad, x - 12, y - 20, 24, 20, 0, COULEUR.ARDOISE + NB_COULEURS * 4); // check-reglages: la largeur d'un panneau de grillage en pixels, pas le pas de la grille de tuiles
+      emettre(l, FORME.quad, x - 13, y - 22, 2, 22, 0, COULEUR.NUIT);
+      emettre(l, FORME.quad, x + 11, y - 22, 2, 22, 0, COULEUR.NUIT);
+    } else if (nom === 'antenne') {
+      emettre(l, FORME.quad, x, y - HAUTEUR_ANTENNE, 1, HAUTEUR_ANTENNE, 0, COULEUR.NUIT);
+      // Les haubans sont le seul endroit du décor qui emploie le champ `angle`.
+      // C'est gratuit : le peintre applique déjà une rotation à chaque sprite.
+      emettre(l, FORME.quad, x, y - HAUTEUR_ANTENNE, 1, 14, 28, COULEUR.NUIT);
+      emettre(l, FORME.quad, x, y - HAUTEUR_ANTENNE, 1, 14, 228, COULEUR.NUIT); // check-reglages: un angle en 1/256 de tour, pas une durée
+      emettre(l, FORME.quad, x, y - HAUTEUR_ANTENNE + 8, 1, 14, 40, COULEUR.NUIT);
+    } else if (nom === 'panneau') {
+      emettre(l, FORME.quad, x - 1, y - 12, 2, 12, 0, COULEUR.NUIT);
+      emettre(l, FORME.quad, x - 7, y - 21, 14, 9, 0, COULEUR.ARDOISE);
+      emettre(l, FORME.quad, x - 7, y - 21, 14, 1, 0, COULEUR.BASALTE);
     }
   }
 }
@@ -447,17 +662,30 @@ export function construireListe(p: Partie, l: ListeDessin): void {
   const camYPx = cameraYPx(p);
   const image = p.s[SCA.numeroImage]!;
 
-  // 0 — le ciel. Un aplat, et la seule commande qui ne bouge jamais.
+  // Un niveau qui ne déclare pas son fond n'est pas un niveau cassé, c'est un
+  // niveau en cours d'écriture : il reçoit le fond de repli plutôt qu'un ciel
+  // nu, parce qu'un plan de test sans profondeur ment sur ce à quoi le jeu
+  // ressemble.
+  const f = p.partition.fond ?? FOND_DEFAUT;
+
+  // 0 — le ciel : six bandes, en coordonnées écran, facteur zéro.
   l.debutCouche[COUCHE.ciel] = l.nb;
-  emettre(l, FORME.quad, 0, 0, LARGEUR_ECRAN, HAUTEUR_ECRAN, 0, COULEUR.NUIT);
+  ciel(l);
 
-  // 1 à 3 — les plans de parallaxe : vides, par décision. Voir l'en-tête.
+  // 1 à 3 — cinq plans dans trois couches. L'ordre d'émission *est* l'ordre de
+  //         dessin : la borne ne sert qu'à poser le mode de fusion, rien
+  //         n'interdit donc d'en loger deux dans la même couche.
   l.debutCouche[COUCHE.fond3] = l.nb;
+  plan(l, f, 0, camXQ, camYQ);
+  plan(l, f, 1, camXQ, camYQ);
   l.debutCouche[COUCHE.fond2] = l.nb;
+  plan(l, f, 2, camXQ, camYQ);
   l.debutCouche[COUCHE.fond1] = l.nb;
+  for (let q = 3; q < NB_PLANS; q += 1) plan(l, f, q, camXQ, camYQ);
 
-  // 4 — le décor.
+  // 4 — le décor : les repères du niveau, puis le terrain par-dessus.
   l.debutCouche[COUCHE.decor] = l.nb;
+  tampons(l, p, camXPx, camYPx);
   decor(l, p.decor, camXPx, camYPx);
 
   // 5 — les ramassables.
@@ -477,7 +705,14 @@ export function construireListe(p: Partie, l: ListeDessin): void {
     const a = archetypeDe(p, i);
     poseNommee(ANGLES, poseEnnemi(a, c.etat[i]!, image - c.etatDepuis[i]!));
     const sq = a === ARCHETYPE.FANTASSIN ? SQUELETTE_FANTASSIN : SQUELETTE_GUETTEUR;
-    pantin(l, sq, ANGLES, c.x[i]!, c.y[i]!, c.regard[i]! < 0 ? -1 : 1, camXQ, camYQ);
+    // Le troisième pied du retour de coup. La secousse dit « quelque chose s'est
+    // passé », le hitstop dit « maintenant », et seul le blanc dit **sur qui** :
+    // sans lui, les deux premières balles d'un guetteur qui en demande trois ne
+    // désignent personne.
+    pantin(
+      l, sq, ANGLES, c.x[i]!, c.y[i]!, c.regard[i]! < 0 ? -1 : 1, camXQ, camYQ,
+      enFlash(p, i),
+    );
   }
 
   // 7 — les projectiles alliés, sous le joueur : ils sortent de lui.
@@ -499,14 +734,27 @@ export function construireListe(p: Partie, l: ListeDessin): void {
   for (let j = 0; j < p.nbJoueurs; j += 1) {
     const i = entiteDe(p.joueurs, j);
     if (c.genre[i] !== GENRE.JOUEUR) continue;
-    // Le clignotement de réapparition : quatre allumé, quatre éteint.
-    if (image < c.invulnJusqua[i]! && ((image >> PERIODE_CLIGNOTEMENT) & 1) !== 0) continue;
+    // Le clignotement de réapparition : quatre allumé, quatre éteint. **Le
+    // flash passe devant.** Les deux durent exactement quatre images, et
+    // `invulnJusqua` couvre toute la séquence de mort : laisser le clignotement
+    // gagner, c'est une mort sur deux — celles qui tombent dans la demi-période
+    // éteinte — sans le moindre signal sur le personnage. Le clignotement dit
+    // « intouchable », le flash dit « je viens d'être touché » ; pendant ces
+    // quatre images-là, c'est le second qui a quelque chose à annoncer.
+    const flash = joueurEnFlash(p, i);
+    if (
+      !flash &&
+      image < c.invulnJusqua[i]! &&
+      ((image >> PERIODE_CLIGNOTEMENT) & 1) !== 0
+    ) {
+      continue;
+    }
     const xE = (c.x[i]! - camXQ) >> SUB;
     const yE = (c.y[i]! - camYQ) >> SUB;
     if (!dansLeChamp(xE, yE)) continue;
     poseJoueur(p, j, i);
     const dir = lire(p.joueurs, CHAMP.SENS, j) < 0 ? -1 : 1;
-    pantin(l, SQUELETTE_HEROS, ANGLES, c.x[i]!, c.y[i]!, dir, camXQ, camYQ);
+    pantin(l, SQUELETTE_HEROS, ANGLES, c.x[i]!, c.y[i]!, dir, camXQ, camYQ, flash);
   }
 
   // 9 — les projectiles ennemis, **au-dessus de tout ce qui vit**. Dans un jeu

@@ -14,7 +14,7 @@ import { COULEUR, NB_COULEURS, PALETTE as PALETTE_MOTEUR } from '../../../engine
 import { assombrir, NB_NUANCES, PALETTE } from './palette';
 
 describe('la palette du client', () => {
-  it('rend exactement la couleur du moteur sur les douze premiers indices', () => {
+  it('rend exactement la couleur du moteur sur les indices sans palier', () => {
     for (let i = 0; i < NB_COULEURS; i += 1) expect(PALETTE[i]).toBe(PALETTE_MOTEUR[i]);
   });
 

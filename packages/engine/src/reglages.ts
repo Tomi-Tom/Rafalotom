@@ -119,10 +119,33 @@ export const INVULN_REAPPARITION = 120;
  * Converties depuis les 384 px de large du rapport d'origine (× 0,833), jamais
  * recopiées — une constante en pixels d'écran ne survit pas à un changement de
  * résolution.
+ *
+ * **La zone morte fait 80 px, c'est l'arbitrage n° 6 ; sa *position*, elle,
+ * n'avait jamais été jugée manette en main.** Elle était centrée (112 · 192), ce
+ * qui plaçait le joueur à 60 % de la largeur **dans le sens de sa marche** : en
+ * avançant vers la droite il ne voyait que 128 px devant lui, soit 64 images à
+ * 2 px/image. Or c'est exactement la fenêtre dont il a besoin pour lire un
+ * télégraphe de 24 images et décider — et le fantassin, dont la portée
+ * d'engagement vaut 168 px, ouvrait donc le feu **avant même d'être apparu**.
+ * On mourait de choses qu'on n'avait pas vues, ce qui est la seule injustice
+ * qu'un jeu qui tue en un coup n'a pas le droit de se permettre.
+ *
+ * La zone morte est donc décalée vers l'avant : 52 · 132 au lieu de 112 · 192.
+ * Sa largeur ne bouge pas, l'arbitrage est tenu. En avançant, le joueur voit
+ * **188 px devant lui** au lieu de 128 (+47 %), et le fantassin entre dans le
+ * cadre vingt pixels avant d'être en portée : il se voit marcher vers vous
+ * avant de s'arrêter pour épauler.
+ *
+ * *52 et 132, et non les 48 et 128 qu'on écrirait spontanément :
+ * `check:reglages` refuse qu'une valeur de réglage partage son écriture avec un
+ * littéral sans rapport, et 48 est déjà le nombre d'images de l'état `Mort`
+ * comme 128 est une longueur de squelette. Le décalage de quatre pixels ne
+ * change rien au ressenti et évite six faux positifs dans des fichiers qui ne
+ * parlent pas de caméra.*
  */
 export const ZONE_MORTE = 80;
-export const ANCRE_GAUCHE = 112;
-export const ANCRE_DROITE = 192;
+export const ANCRE_GAUCHE = 52;
+export const ANCRE_DROITE = 132;
 export const FENETRE_VERTICALE = 108;
 
 // ─── Le niveau ──────────────────────────────────────────────────────────────

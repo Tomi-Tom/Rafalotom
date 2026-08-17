@@ -2,22 +2,39 @@
 /**
  * check-poids — le budget de poids du build.
  *
- * Quatre chiffres, et chacun garde une décision qui se perd silencieusement.
+ * Cinq chiffres, et chacun garde une décision qui se perd silencieusement.
  *
  * — **250 Ko de JavaScript au premier écran**, en brotli. PixiJS coûte 84 Ko
  *   construit sur mesure et 137 Ko à l'usage courant : l'écart est un `import`
  *   distrait, et ce script est le seul endroit du dépôt qui le verra.
  * — **400 Ko pour tout ce qui part sur le réseau au premier écran.** À
  *   1,5 Mbit/s en 4G, 400 Ko font 1,5 s, et l'écran-titre doit tenir sous 2 s.
- * — **Zéro fichier d'asset dans `dist`.** Ce n'est pas une coquetterie : c'est
- *   la décision qui fait passer le budget d'art de 170 heures à 35. Le jour où
- *   quelqu'un dépose un PNG « en attendant », ce script est ce qui l'arrête.
+ * — **Zéro fichier d'asset dans `dist`, sauf la musique.** Ce n'est pas une
+ *   coquetterie : c'est la décision qui fait passer le budget d'art de
+ *   170 heures à 35. Le jour où quelqu'un dépose un PNG « en attendant », ce
+ *   script est ce qui l'arrête.
+ * — **1 Mo pour la musique**, et rien d'autre que la musique.
  * — **Six requêtes au premier écran**, au plus.
  *
  * Le « premier écran » n'est pas `dist/` en entier : c'est `index.html`, ce
  * qu'il référence, et la fermeture transitive de leurs imports **statiques**.
  * Un morceau chargé à la demande ne coûte rien au démarrage, et le compter
  * pousserait à ne plus découper.
+ *
+ * ─── L'exception de la musique, et pourquoi elle n'ouvre pas la porte ───────
+ *
+ * L'interdit d'origine visait le **budget d'art** : des images livrées au lieu
+ * d'être dessinées par le code. Il attrapait au passage tous les formats audio,
+ * ce qui était juste tant que tout le son était synthétisé. Une vraie piste de
+ * musique est une autre décision, prise en connaissance de cause, et elle est
+ * bornée de trois façons plutôt qu'une :
+ *   1. un seul dossier — `musique/` — et deux extensions, `.opus` et `.m4a` ;
+ *   2. un plafond de poids, vérifié ici ;
+ *   3. et surtout : elle doit rester **hors du premier écran**, ce que le
+ *      budget de requêtes vérifie déjà. Chargée paresseusement, elle ne retarde
+ *      pas le démarrage d'une milliseconde.
+ * Un PNG déposé « en attendant » échoue toujours, et un fichier audio déposé
+ * ailleurs que dans `musique/` aussi.
  *
  * Usage: npm run check:poids  (après `npm run build`)
  */
@@ -34,9 +51,13 @@ const KO = 1024;
 const BUDGET_JS = 250 * KO;
 const BUDGET_TOTAL = 400 * KO;
 const BUDGET_REQUETES = 6;
+const BUDGET_MUSIQUE = 1024 * KO;
 
 /** Tout ce qui trahit un asset livré au lieu d'être synthétisé ou dessiné. */
-const ASSETS = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|wav|ogg|m4a|flac|ttf|otf|woff2?|eot|mp4|webm)$/i;
+const ASSETS = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|wav|ogg|opus|m4a|flac|ttf|otf|woff2?|eot|mp4|webm)$/i;
+
+/** La seule exception : la piste de musique, dans son dossier et ses formats. */
+const MUSIQUE = /^musique\/[\w-]+\.(opus|m4a)$/;
 
 if (!existsSync(DIST)) {
   console.error(
@@ -142,14 +163,37 @@ verifier(
 
 // ─── Zéro asset, dans tout `dist` ───────────────────────────────────────────
 
-const trouves = collecter(DIST).filter((f) => ASSETS.test(f));
+const assets = collecter(DIST).filter((f) => ASSETS.test(f));
+const pistes = assets.filter((f) => MUSIQUE.test(chemin(f)));
+const trouves = assets.filter((f) => !MUSIQUE.test(chemin(f)));
 verifier(
-  'zéro fichier d\'asset dans dist',
+  'zéro fichier d\'asset dans dist (hors musique/)',
   trouves.length === 0,
   trouves.length === 0
     ? '0'
     : `${trouves.length} : ${trouves.map(chemin).join(', ')}\n        `
       + '(tout est géométrie et Web Audio ; un fichier livré ici, c\'est le budget d\'art qui repart de 35 à 170 heures)',
+);
+
+// Le poids brut, et non brotli : un fichier audio est déjà compressé, et le
+// recompresser ne dirait rien de ce qui part vraiment sur le réseau.
+const poidsMusique = pistes.reduce((somme, f) => somme + statSync(f).size, 0);
+verifier(
+  `musique ≤ ${ko(BUDGET_MUSIQUE)}`,
+  poidsMusique <= BUDGET_MUSIQUE,
+  `${ko(poidsMusique)} en ${pistes.length} fichier(s)`,
+);
+
+// Elle est hors du premier écran, et c'est ce qui rend l'exception acceptable :
+// si un jour un `<audio src>` ou un import statique la ramenait devant, le
+// démarrage paierait trois cents kilo-octets sans que personne ne le voie.
+const musiqueDevant = [...premierEcran.keys()].filter((f) => MUSIQUE.test(chemin(f)));
+verifier(
+  'la musique reste hors du premier écran',
+  musiqueDevant.length === 0,
+  musiqueDevant.length === 0
+    ? 'chargée à la demande'
+    : `${musiqueDevant.map(chemin).join(', ')} — elle doit être chargée par import() ou fetch()`,
 );
 
 console.log(echecs === 0

@@ -1,16 +1,32 @@
 /**
- * Le moteur audio : contexte, chaîne maître, interprète de couches.
+ * Le moteur audio : contexte, deux bus, interprète de couches.
  *
- * Tout le son du jeu est synthétisé à la volée par Web Audio — **zéro fichier**,
- * zéro octet de réseau, zéro `decodeAudioData`. Les sons eux-mêmes sont des
- * données, dans `bruitages.ts` ; ce fichier ne sait que les jouer.
+ * Les **bruitages** du jeu sont synthétisés à la volée par Web Audio — zéro
+ * fichier, zéro `decodeAudioData`. Les sons eux-mêmes sont des données, dans
+ * `bruitages.ts` ; ce fichier ne sait que les jouer. La **musique**, elle, est un
+ * vrai fichier, et elle vit dans `musique.ts` : ce fichier-ci lui ouvre un bus et
+ * ne sait rien d'autre d'elle.
  *
  * Repris de `Wolfenstom3D/src/engine/audio/engine.ts`, à trois différences près :
  * le contexte est créé **paresseusement dans le geste utilisateur** (Wolfenstom
  * le crée à l'import, ce qui échoue silencieusement sur iOS), un panoramique
- * stéréo est inséré avant le gain maître, et un plafond de voix protège le
+ * stéréo est inséré avant le gain de bus, et un plafond de voix protège le
  * mixage.
+ *
+ * ─── Deux bus, et pourquoi ils ne se rejoignent qu'à la sortie ───────────────
+ *
+ *   bruitages → panoramique → gainBruitages → compresseur ─┐
+ *   musique   →                gainMusique   ──────────────┴→ gainVeille → sortie
+ *
+ * Le compresseur est ce qui empêche l'écrêtage quand quatre explosions se
+ * superposent. La musique ne le traverse **pas** : c'est un fichier déjà
+ * masterisé, et le lui coller dessus ne « produirait » rien — ça la ferait
+ * pomper au rythme des tirs. Deux volumes séparés, aussi, parce que ce sont deux
+ * décisions différentes : on baisse une musique dont on se lasse sans vouloir
+ * perdre le tir qui prévient qu'on est visé.
  */
+
+import { IDENTIFIANT } from '../../../engine/src/nom';
 
 /** Mode de transition vers une valeur d'enveloppe. */
 export type Rampe = 'set' | 'lin' | 'exp';
@@ -59,7 +75,9 @@ export interface SpecSon {
 // ─── Le contexte, et le geste utilisateur ───────────────────────────────────
 
 let ctx: AudioContext | null = null;
-let gainMaitre: GainNode | null = null;
+let gainBruitages: GainNode | null = null;
+let gainMusiqueNoeud: GainNode | null = null;
+let gainVeille: GainNode | null = null;
 let voix = 0;
 
 /**
@@ -69,6 +87,112 @@ let voix = 0;
  */
 const VOIX_MAX = 24; // check-reglages: un nombre de voix Web Audio, sans rapport avec la hauteur du personnage
 
+// ─── Les deux volumes, et leur mémoire ──────────────────────────────────────
+
+/** Les bruitages portent l'information de jeu : ils partent haut. */
+export const VOLUME_BRUITAGES_DEFAUT = 0.7;
+/**
+ * La musique part **plus bas** que les bruitages, et c'est le point qui compte :
+ * on vient jouer, pas écouter. Une musique qui couvre le tir d'un ennemi hors
+ * champ ne fait pas qu'agacer, elle fait perdre.
+ */
+export const VOLUME_MUSIQUE_DEFAUT = 0.45;
+
+const CLEF_BRUITAGES = `${IDENTIFIANT}.volume.bruitages`;
+const CLEF_MUSIQUE = `${IDENTIFIANT}.volume.musique`;
+
+/**
+ * Tout accès au stockage passe par un `try` : Safari en navigation privée lève
+ * sur `setItem`, et un jeu qui refuse de démarrer parce qu'un réglage de confort
+ * n'a pas pu s'écrire serait un très mauvais échange.
+ */
+function lireVolume(clef: string, defaut: number): number {
+  try {
+    const brut = globalThis.localStorage?.getItem(clef);
+    if (brut === null || brut === undefined) return defaut;
+    const v = Number.parseFloat(brut);
+    return Number.isFinite(v) ? borner(v) : defaut;
+  } catch {
+    return defaut;
+  }
+}
+
+function ecrireVolume(clef: string, v: number): void {
+  try {
+    globalThis.localStorage?.setItem(clef, v.toFixed(3));
+  } catch {
+    /* tant pis : le réglage vaudra pour la session */
+  }
+}
+
+/** Un `NaN` qui traverse jusqu'à un `AudioParam` rend la chaîne muette pour de bon. */
+function borner(v: number): number {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
+/**
+ * La courbe du curseur. L'oreille entend le volume en puissance, pas en
+ * amplitude : un curseur linéaire donne l'impression que tout se joue entre 0 et
+ * 20 %. L'exposant 1,5 étale le réglage utile sur toute la course sans écraser
+ * le bas comme le ferait un carré.
+ */
+export function gainDepuisVolume(v: number): number {
+  return Math.pow(borner(v), 1.5);
+}
+
+let volBruitages = lireVolume(CLEF_BRUITAGES, VOLUME_BRUITAGES_DEFAUT);
+let volMusique = lireVolume(CLEF_MUSIQUE, VOLUME_MUSIQUE_DEFAUT);
+
+export function volumeBruitages(): number {
+  return volBruitages;
+}
+
+export function volumeMusique(): number {
+  return volMusique;
+}
+
+/**
+ * La rampe de 30 ms n'est pas de la coquetterie : un saut de gain sur un signal
+ * en cours produit un clic parfaitement audible.
+ */
+const LISSAGE = 0.03;
+
+export function reglerVolumeBruitages(v: number): void {
+  volBruitages = borner(v);
+  ecrireVolume(CLEF_BRUITAGES, volBruitages);
+  if (ctx && gainBruitages) {
+    gainBruitages.gain.setTargetAtTime(gainDepuisVolume(volBruitages), ctx.currentTime, LISSAGE);
+  }
+}
+
+export function reglerVolumeMusique(v: number): void {
+  volMusique = borner(v);
+  ecrireVolume(CLEF_MUSIQUE, volMusique);
+  if (ctx && gainMusiqueNoeud) {
+    gainMusiqueNoeud.gain.setTargetAtTime(gainDepuisVolume(volMusique), ctx.currentTime, LISSAGE);
+  }
+}
+
+// ─── La chaîne ──────────────────────────────────────────────────────────────
+
+function construireChaine(c: AudioContext): void {
+  gainVeille = c.createGain();
+  gainVeille.gain.value = 1;
+  gainVeille.connect(c.destination);
+
+  gainBruitages = c.createGain();
+  gainBruitages.gain.value = gainDepuisVolume(volBruitages);
+  // Le compresseur est ce qui empêche l'écrêtage quand quatre explosions se
+  // superposent. Ses réglages par défaut suffisent ; on n'y touche pas.
+  const compresseur = c.createDynamicsCompressor();
+  gainBruitages.connect(compresseur);
+  compresseur.connect(gainVeille);
+
+  gainMusiqueNoeud = c.createGain();
+  gainMusiqueNoeud.gain.value = gainDepuisVolume(volMusique);
+  gainMusiqueNoeud.connect(gainVeille);
+}
+
 /**
  * À appeler **de manière synchrone dans le gestionnaire de clic**.
  *
@@ -76,18 +200,23 @@ const VOIX_MAX = 24; // check-reglages: un nombre de voix Web Audio, sans rappor
  * asynchrone perd le jeton du geste et le déblocage échoue *silencieusement* —
  * un jeu muet sans message, c'est-à-dire un bug que personne ne signale.
  */
-export function deverrouiller(): void {
+export function deverrouiller(): AudioContext | null {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
-    gainMaitre = ctx.createGain();
-    gainMaitre.gain.value = 0.7;
-    // Le compresseur est ce qui empêche l'écrêtage quand quatre explosions se
-    // superposent. Ses réglages par défaut suffisent ; on n'y touche pas.
-    const compresseur = ctx.createDynamicsCompressor();
-    gainMaitre.connect(compresseur);
-    compresseur.connect(ctx.destination);
+    construireChaine(ctx);
+    installerVeille();
   }
   if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+export function contexte(): AudioContext | null {
+  return ctx;
+}
+
+/** Le bus où la musique se branche. `null` tant que le contexte n'existe pas. */
+export function busMusique(): GainNode | null {
+  return gainMusiqueNoeud;
 }
 
 export function estActif(): boolean {
@@ -105,6 +234,55 @@ export function reprendre(): void {
 /** Le temps courant du contexte, ou 0 s'il n'existe pas encore. */
 export function maintenant(): number {
   return ctx ? ctx.currentTime : 0;
+}
+
+// ─── La fenêtre qu'on quitte ────────────────────────────────────────────────
+
+let veilleInstallee = false;
+let minuteurVeille = 0;
+
+/**
+ * Le son se tait quand la **fenêtre** nous quitte, et pas quand le jeu se met en
+ * pause.
+ *
+ * C'est une distinction qui se paie cher si on la rate. Suspendre le contexte au
+ * moindre arrêt de la simulation rendrait l'écran de réglage du son muet — on y
+ * pousserait un curseur sans rien entendre bouger, ce qui est exactement le
+ * contraire de ce qu'un réglage de volume doit faire. À l'inverse, laisser le
+ * son tourner derrière un onglet caché est impoli et coûte de la batterie.
+ *
+ * L'autorité est la même que celle de la boucle : `document.hidden` et
+ * `document.hasFocus()`, relus à chaque événement plutôt que reconstitués à
+ * partir de leur ordre d'arrivée — un état déduit de trois événements finit
+ * toujours par mentir.
+ *
+ * On coupe d'abord le gain (250 ms, sinon un clic), *puis* on suspend : un
+ * contexte suspendu arrête `currentTime`, donc la musique reprend exactement où
+ * elle en était au lieu d'avoir tourné dans le vide.
+ */
+function installerVeille(): void {
+  if (veilleInstallee || typeof document === 'undefined') return;
+  veilleInstallee = true;
+
+  const relire = (): void => {
+    const c = ctx;
+    if (!c || !gainVeille) return;
+    window.clearTimeout(minuteurVeille);
+    const absent = document.hidden || !document.hasFocus();
+    if (absent) {
+      gainVeille.gain.setTargetAtTime(0, c.currentTime, 0.08);
+      minuteurVeille = window.setTimeout(() => {
+        if ((document.hidden || !document.hasFocus()) && c.state === 'running') void c.suspend();
+      }, 250);
+    } else {
+      if (c.state === 'suspended') void c.resume();
+      gainVeille.gain.setTargetAtTime(1, c.currentTime, 0.15);
+    }
+  };
+
+  document.addEventListener('visibilitychange', relire);
+  window.addEventListener('blur', relire);
+  window.addEventListener('focus', relire);
 }
 
 // ─── L'interprète ───────────────────────────────────────────────────────────
@@ -207,12 +385,12 @@ function jouerCouche(c: AudioContext, sortie: AudioNode, couche: CoucheSon, quan
  */
 export function jouer(spec: SpecSon, pan: number): void {
   const c = ctx;
-  const maitre = gainMaitre;
-  if (!c || !maitre || c.state !== 'running') return;
+  const bus = gainBruitages;
+  if (!c || !bus || c.state !== 'running') return;
 
   const panoramique = c.createStereoPanner();
   panoramique.pan.value = pan;
-  panoramique.connect(maitre);
+  panoramique.connect(bus);
 
   const quand = c.currentTime;
   for (const couche of spec.couches) jouerCouche(c, panoramique, couche, quand);

@@ -92,6 +92,15 @@ export {
 /** La caméra en Q24.8, **avant arrondi** : la parallaxe arrondit par plan. */
 export { cameraXPx, cameraYPx } from './camera.js';
 
+/**
+ * Le descripteur de fond : seize entiers, et c'est tout ce qu'un niveau choisit
+ * de sa parallaxe. Le reste — périodes, bases, couleurs, facteurs — est une
+ * constante du jeu, parce que le faire varier ferait varier la profondeur
+ * apparente du monde d'un niveau à l'autre.
+ */
+export type { Fond } from './fond.js';
+export { FOND_DEFAUT, NB_PLANS } from './fond.js';
+
 // ─── La liste de dessin ─────────────────────────────────────────────────────
 
 export { CAPACITE_DESSIN, construireListe, creerListeDessin } from './dessin.js';
@@ -109,3 +118,48 @@ export { CAPACITE_DESSIN, construireListe, creerListeDessin } from './dessin.js'
 export type { Decor as SchemaDecor, Mesure, Partition } from './partition.js';
 export type { ErreurPartition } from './valideur.js';
 export { validerDecor, validerPartition } from './valideur.js';
+
+/**
+ * Le catalogue : six fiches, quelques centaines d'octets, **chargé d'emblée**.
+ *
+ * Il entre ici alors que les partitions n'y entrent pas, et c'est toute la
+ * différence : la carte a besoin de six titres pour se dessiner, elle n'a pas
+ * besoin des vingt-quatre kilo-octets de mesures qui vont avec. Le client charge
+ * la partition au moment d'entrer dans le niveau, et à ce moment-là seulement.
+ */
+export type { FicheNiveau } from './niveaux/catalogue.js';
+export {
+  CATALOGUE_NIVEAUX,
+  NB_NIVEAUX,
+  NIVEAUX_OUVERTS_DEMBLEE,
+  ficheDe,
+} from './niveaux/catalogue.js';
+
+// ─── La carte-menu ──────────────────────────────────────────────────────────
+
+/**
+ * Un écran de jeu, pas un menu : 320×180, un pas de 1/60, les mêmes seize bits
+ * d'entrée, la même `ListeDessin`.
+ *
+ * `VueCarte` est un objet nu que l'hôte fabrique à partir de sa sauvegarde. Le
+ * moteur ne lit jamais `localStorage` — `check:purete` échouerait, et il aurait
+ * raison : une carte qui lit le stockage n'est ni rejouable ni testable.
+ */
+export type { EtatCarte, FicheCarte, VueCarte } from './carte.js';
+export {
+  ACTION_CARTE,
+  ETAT_NIVEAU,
+  NB_NOEUDS,
+  avancerCarte,
+  construireCarte,
+  creerEtatCarte,
+} from './carte.js';
+
+// ─── La police ──────────────────────────────────────────────────────────────
+
+/**
+ * Quarante et un glyphes de 3×5, et pas un fichier de fonte : `check:poids`
+ * interdit tout `.woff`, `.ttf` ou `.png`, et une police de code n'a ni requête
+ * ni licence.
+ */
+export { largeurTexte, texte, texteCentre } from './police.js';

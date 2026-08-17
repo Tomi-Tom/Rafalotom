@@ -1,6 +1,14 @@
 {
   "id": "couloir-01",
+  "titre": "AVANT POSTE",
+  "ordre": 1,
   "largeurPx": 5440,
+  "fond": {
+    "graine": 20976,
+    "hMin": [12, 20, 8, 6, 5],
+    "hMax": [44, 56, 30, 22, 5],
+    "densite": [1, 1, 1, 3, 4]
+  },
   "decor": {
     "id": "decor-01",
     "largeurPx": 5440,
