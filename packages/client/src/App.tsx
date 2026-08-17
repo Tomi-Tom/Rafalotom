@@ -51,6 +51,7 @@ import { deverrouiller, reprendre, suspendre } from './audio/moteur';
 import type { Mesure } from './boucle';
 import { creerBoucle } from './boucle';
 import { creerClavier } from './clavier';
+import { creerTactile, estTactile } from './tactile';
 import { decalagesParPlan } from './rendu/echelle';
 import type { PeintreRendu } from './rendu/peintre';
 import { creerPeintre } from './rendu/peintre';
@@ -137,6 +138,30 @@ const VISEE_HAUT_DROITE = 160;
 const VISEE_HAUT_GAUCHE = 96;
 const VISEE_BAS_DROITE = 224;
 const VISEE_BAS_GAUCHE = 32;
+/** La verticale pure : la croix seule sait la demander, le regard ne l'a pas. */
+const VISEE_HAUT = 128;
+const VISEE_BAS = 0;
+
+/**
+ * L'angle du bras par secteur de visée, indexé par `(vy + 1) * 3 + (vx + 1)`.
+ *
+ * Huit secteurs, plus une case morte au centre — elle n'est jamais lue, la
+ * visée n'est jamais neutre : un personnage vise toujours quelque part.
+ */
+const ANGLE_PAR_SECTEUR: readonly number[] = [
+  VISEE_HAUT_GAUCHE, VISEE_HAUT, VISEE_HAUT_DROITE,
+  VISEE_GAUCHE, VISEE_DROITE, VISEE_DROITE,
+  VISEE_BAS_GAUCHE, VISEE_BAS, VISEE_BAS_DROITE,
+];
+
+/**
+ * La vitesse d'une balle en diagonale : 2048 / √2, écrit en dur.
+ *
+ * Même **norme** qu'un tir sur un axe, sinon les diagonales seraient plus
+ * rapides d'un facteur 1,41 — et aucune racine à l'exécution, la valeur est un
+ * entier connu d'avance.
+ */
+const V_BALLE_DIAG = 1448;
 
 // ─── La liste de dessin ─────────────────────────────────────────────────────
 
@@ -218,6 +243,9 @@ interface Monde {
   regard: number;
   /** Angle de visée en 1/256 de tour. 0 pointe vers le bas (pivot en haut). */
   visee: number;
+  /** Le secteur de visée, en composantes entières. `y` croît vers le bas. */
+  viseeX: number;
+  viseeY: number;
   phase: number;
   rechargeur: number;
   traumatisme: number;
@@ -226,6 +254,7 @@ interface Monde {
   readonly balleX: Int32Array;
   readonly balleY: Int32Array;
   readonly balleV: Int32Array;
+  readonly balleVy: Int32Array;
   readonly balleVie: Int32Array;
   readonly ennemiX: Int32Array;
   readonly ennemiMort: Int32Array;
@@ -244,6 +273,8 @@ function creerMonde(): Monde {
     auSol: true,
     regard: 1,
     visee: VISEE_DROITE,
+    viseeX: 1,
+    viseeY: 0,
     phase: 0,
     rechargeur: 0,
     traumatisme: 0,
@@ -252,6 +283,7 @@ function creerMonde(): Monde {
     balleX: new Int32Array(MAX_BALLES_JOUEUR),
     balleY: new Int32Array(MAX_BALLES_JOUEUR),
     balleV: new Int32Array(MAX_BALLES_JOUEUR),
+    balleVy: new Int32Array(MAX_BALLES_JOUEUR),
     balleVie: new Int32Array(MAX_BALLES_JOUEUR),
     ennemiX: new Int32Array(NB_ENNEMIS),
     ennemiMort: new Int32Array(NB_ENNEMIS),
@@ -319,9 +351,14 @@ function avancer(m: Monde, entrees: Int32Array, f: FileEvenements): void {
   const haut = (tenu >> BIT.haut) & 1;
   const bas = (tenu >> BIT.bas) & 1;
 
-  // Déplacement
-  m.vxQ = (droite - gauche) * V_MARCHE;
-  if (droite !== gauche) m.regard = droite ? 1 : -1;
+  const verrou = (tenu >> BIT.verrou) & 1;
+
+  // Déplacement. Le verrou fige les pieds — `vx := 0` inconditionnellement — et
+  // il fige le sens : presser Gauche verrouillé face à droite tire en arrière
+  // sans se retourner ni reculer. C'est toute la mécanique du verrouillage, et
+  // elle tient bien en trois lignes (spécification 03).
+  m.vxQ = verrou ? 0 : (droite - gauche) * V_MARCHE;
+  if (!verrou && droite !== gauche) m.regard = droite ? 1 : -1;
 
   if (((front >> BIT.saut) & 1) === 1 && m.auSol) {
     m.vyQ = IMPULSION_SAUT;
@@ -344,11 +381,14 @@ function avancer(m: Monde, entrees: Int32Array, f: FileEvenements): void {
     m.auSol = true;
   }
 
-  // La visée : le quart de tour se lit dans le sens horaire, 0 vers le bas.
-  const versLaDroite = m.regard > 0;
-  m.visee = versLaDroite ? VISEE_DROITE : VISEE_GAUCHE;
-  if (haut) m.visee = versLaDroite ? VISEE_HAUT_DROITE : VISEE_HAUT_GAUCHE;
-  else if (bas && !m.auSol) m.visee = versLaDroite ? VISEE_BAS_DROITE : VISEE_BAS_GAUCHE;
+  // La visée, en huit secteurs : c'est la croix qui la donne, pas le regard.
+  // Sans direction tenue on vise devant soi — la visée n'est jamais neutre.
+  // Vers le bas ne compte qu'en l'air : au sol, ce serait l'accroupissement.
+  const viseeX = droite - gauche;
+  const viseeY = haut ? -1 : (bas && !m.auSol ? 1 : 0);
+  m.viseeX = viseeX === 0 && viseeY === 0 ? m.regard : viseeX;
+  m.viseeY = viseeY;
+  m.visee = ANGLE_PAR_SECTEUR[(m.viseeY + 1) * 3 + (m.viseeX + 1)]!;
 
   // Le cycle de marche n'avance que lorsqu'on marche : sinon le pantin
   // pédalerait sur place, ce que l'œil attrape immédiatement.
@@ -360,9 +400,14 @@ function avancer(m: Monde, entrees: Int32Array, f: FileEvenements): void {
   if (((tenu >> BIT.tir) & 1) === 1 && m.rechargeur === 0) {
     for (let i = 0; i < MAX_BALLES_JOUEUR; i += 1) {
       if (m.balleVie[i]! > 0) continue;
-      m.balleX[i] = m.xQ + m.regard * (TUILE >> 1) * UN;
-      m.balleY[i] = m.yQ - ((HAUTEUR_PERSONNAGE * 3) >> 2) * UN;
-      m.balleV[i] = m.regard * V_BALLE;
+      // La bouche à feu suit le secteur de visée : sans ça, un tir en diagonale
+      // sortirait du flanc du pantin et le geste ne se lirait pas.
+      const diagonale = m.viseeX !== 0 && m.viseeY !== 0;
+      const norme = diagonale ? V_BALLE_DIAG : V_BALLE;
+      m.balleX[i] = m.xQ + m.viseeX * (TUILE >> 1) * UN;
+      m.balleY[i] = m.yQ - ((HAUTEUR_PERSONNAGE * 3) >> 2) * UN + m.viseeY * (TUILE >> 1) * UN;
+      m.balleV[i] = m.viseeX * norme;
+      m.balleVy[i] = m.viseeY * norme;
       m.balleVie[i] = LARGEUR_ECRAN >> 3;
       break;
     }
@@ -376,11 +421,16 @@ function avancer(m: Monde, entrees: Int32Array, f: FileEvenements): void {
     if (m.balleVie[i]! <= 0) continue;
     m.balleVie[i] = m.balleVie[i]! - 1;
     m.balleX[i] = m.balleX[i]! + m.balleV[i]!;
+    m.balleY[i] = m.balleY[i]! + m.balleVy[i]!;
     const bx = m.balleX[i]! >> SUB;
+    const by = m.balleY[i]! >> SUB;
     for (let e = 0; e < NB_ENNEMIS; e += 1) {
       if (m.ennemiMort[e]! > 0) continue;
       const ex = m.ennemiX[e]!;
       if (bx < ex - (L_ENNEMI >> 1) || bx > ex + (L_ENNEMI >> 1)) continue;
+      // Une balle tirée en l'air ne doit pas tuer à travers le plafond : la
+      // hauteur compte maintenant qu'elle en a une.
+      if (by < SOL - H_ENNEMI || by > SOL) continue;
       m.ennemiMort[e] = RENAISSANCE;
       m.balleVie[i] = 0;
       m.traumatisme = Math.min(TRAUMA_MAX, m.traumatisme + TRAUMA_IMPACT);
@@ -590,6 +640,8 @@ const CLEF_GLOBALE = `__${IDENTIFIANT}`;
 
 interface Pont {
   mesurer(nbImages?: number): Promise<Mesure>;
+  /** Le mot de seize bits du dernier pas — la seule façon d'auditer une entrée. */
+  motEntree(): number;
   readonly nom: string;
 }
 
@@ -599,10 +651,18 @@ const IMAGES_MESUREES = 300;
 
 export function App(): ReactElement {
   const conteneur = useRef<HTMLDivElement>(null);
+  const hoteTactile = useRef<HTMLDivElement>(null);
   const pause = useRef<((v: boolean) => void) | null>(null);
   const [son, setSon] = useState(false);
   const [portrait, setPortrait] = useState(false);
   const portraitRef = useRef(false);
+  /**
+   * Évalué une fois, au montage : la nature du pointeur ne change pas en cours
+   * de partie, et les deux voiles doivent dire à ce joueur-là ce qu'il a sous
+   * les doigts — annoncer les flèches du clavier à quelqu'un qui tient un
+   * téléphone, c'est l'envoyer chercher un clavier qui n'existe pas.
+   */
+  const [auDoigt] = useState(estTactile);
 
   /** Le déverrouillage audio doit être **synchrone** dans le geste : sur iOS, une
    * continuation asynchrone perd le jeton et le son reste muet, sans erreur. */
@@ -630,7 +690,11 @@ export function App(): ReactElement {
     const entrees = new Int32Array(1);
     const decX = new Int32Array(NB_COUCHES);
     const decY = new Int32Array(NB_COUCHES);
-    const clavier = creerClavier();
+    // Le tactile est une troisième source de bits, au même titre que la manette :
+    // il entre dans le clavier, qui reste le seul à composer le mot. Sur un
+    // appareil non tactile il vaut `null`, et rien ne change.
+    const tactile = hoteTactile.current ? creerTactile(hoteTactile.current) : null;
+    const clavier = creerClavier(tactile ?? undefined);
 
     const boucle = creerBoucle({
       pas: () => {
@@ -657,6 +721,7 @@ export function App(): ReactElement {
         if (enPause) {
           suspendre();
           clavier.toutRelacher();
+          tactile?.toutRelacher();
         } else {
           reprendre();
           reinitialiserAntiRepetition();
@@ -667,6 +732,12 @@ export function App(): ReactElement {
 
     const pont: Pont = {
       mesurer: (nbImages = IMAGES_MESUREES) => boucle.mesurer(nbImages),
+      // Le mot d'entrée du dernier pas. Il existe pour une raison précise : la
+      // scène de démonstration ne consomme pas encore tous les bits — la
+      // grenade n'a rien à faire exploser tant que le moteur n'est pas branché.
+      // Sans cette fenêtre, une commande tactile ne serait vérifiable que par
+      // ce qu'elle fait bouger à l'écran, donc pas vérifiable du tout.
+      motEntree: () => entrees[0]!,
       nom: NOM_DU_JEU,
     };
     (window as unknown as Record<string, unknown>)[CLEF_GLOBALE] = pont;
@@ -688,6 +759,7 @@ export function App(): ReactElement {
       vivant = false;
       boucle.arreter();
       clavier.detruire();
+      tactile?.detruire();
       peintre?.detruire();
       peintre = null;
       pause.current = null;
@@ -728,19 +800,42 @@ export function App(): ReactElement {
   return (
     <div className="cadre">
       <div className="scene" ref={conteneur} />
+      {/*
+        L'hôte des commandes tactiles. Il est **après** la scène et avant les
+        voiles : au-dessus du canvas, en dessous de tout ce qui bloque le jeu.
+        Sur un appareil non tactile il reste vide, et `pointer-events: none` le
+        rend rigoureusement inexistant pour la souris.
+      */}
+      <div className="tactile-hote" ref={hoteTactile} />
       {!son && !portrait && (
         <button type="button" className="voile" onClick={activerSon}>
           <span className="voile__titre">{NOM_DU_JEU}</span>
-          <span className="voile__ligne">Cliquez pour activer le son</span>
+          <span className="voile__ligne">
+            {auDoigt ? 'Touchez l’écran pour activer le son' : 'Cliquez pour activer le son'}
+          </span>
           <span className="voile__ligne voile__ligne--pale">
-            Flèches ou ZQSD · X ou J : tirer · C ou K : sauter
+            {auDoigt
+              ? 'Pouce gauche : courir et viser · TIR · SAUT · VERR fige les pieds'
+              : 'Flèches ou ZQSD · X ou J : tirer · C ou K : sauter'}
           </span>
         </button>
       )}
       {portrait && (
         <div className="voile voile--portrait">
           <span className="voile__titre">Tournez l’appareil</span>
-          <span className="voile__ligne voile__ligne--pale">Clavier ou manette recommandés</span>
+          <span className="voile__ligne voile__ligne--pale">
+            {/*
+              Le voile tient toujours, et pour une raison qui n'a pas changé :
+              l'image fait 320×180. En portrait, elle occuperait le quart haut
+              de l'écran et les deux pouces se poseraient dessus. En paysage,
+              elle prend presque tout, et les commandes ne mordent que sur les
+              coins bas. Seule la phrase change : on ne recommande plus un
+              clavier à quelqu'un qui tient un téléphone.
+            */}
+            {auDoigt
+              ? 'Les commandes tactiles apparaissent en paysage'
+              : 'Clavier ou manette recommandés'}
+          </span>
         </div>
       )}
 

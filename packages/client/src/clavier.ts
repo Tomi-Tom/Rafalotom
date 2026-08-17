@@ -1,5 +1,5 @@
 /**
- * Le clavier et la manette, vers le mot de seize bits du contrat.
+ * Le clavier, la manette et le doigt, vers le mot de seize bits du contrat.
  *
  * Seize bits par joueur et par image : huit pour ce qui est **tenu**, huit pour
  * ce qui vient d'être **pressé**. Les confondre revient à avaler les appuis
@@ -13,6 +13,7 @@
  */
 
 import { BIT, FRONT } from '../../engine/src/contrat';
+import type { SourceAppoint } from './tactile';
 
 /**
  * Deux jeux de touches, aucune touche en commun : un droitier et un gaucher
@@ -75,7 +76,13 @@ export interface Clavier {
   detruire(): void;
 }
 
-export function creerClavier(): Clavier {
+/**
+ * @param appoint une troisième source de bits — le tactile, en pratique. Elle
+ *   entre **ici** et pas ailleurs : le front montant se calcule sur le mot
+ *   complet, une fois. Deux endroits qui composent le mot, ce sont deux
+ *   détections de front qui se contredisent, et un saut sur deux qui part.
+ */
+export function creerClavier(appoint?: SourceAppoint): Clavier {
   let maintenu = 0;
   let collant = 0;
   let manette = 0;
@@ -102,7 +109,12 @@ export function creerClavier(): Clavier {
 
   return {
     remplir(entrees: Int32Array): void {
-      const tenu = (maintenu | manette | collant) & 0xff;
+      // Le tactile se lit une fois par pas, comme le reste, et ses bits tapotés
+      // sont consommés par cette lecture — sinon un appui bref vaudrait pour
+      // toute la partie au lieu d'un seul pas.
+      const doigt = appoint ? appoint.maintenu() : 0;
+      const doigtTapote = appoint ? appoint.consommerTapotes() & MASQUE_COLLANT : 0;
+      const tenu = (maintenu | manette | collant | doigt | doigtTapote) & 0xff;
       // Le front est ce qui est tenu maintenant et ne l'était pas au pas
       // précédent. On le calcule ici, et pas dans `engine` : la simulation ne
       // doit rien savoir de la fréquence à laquelle on l'appelle.

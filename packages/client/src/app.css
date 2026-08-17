@@ -223,3 +223,200 @@ body {
     transform: none;
   }
 }
+
+/* ─── Les commandes tactiles ─────────────────────────────────────────────── */
+
+/*
+ * Elles n'existent dans le document que si `creerTactile` les a posées, c'est-
+ * à-dire sur un appareil où le doigt est le seul pointeur. Tout ce qui suit
+ * part donc du principe qu'il y a un pouce à gauche, un pouce à droite, et un
+ * téléphone tenu en paysage.
+ *
+ * Trois règles gouvernent ces tailles, et aucune n'est esthétique :
+ * — une zone tactile n'est pas un bouton dessiné. Chaque bouton est une boîte
+ *   transparente ; le disque visible est un `::before` en retrait de 9 px. La
+ *   cible fait 18 px de plus que le dessin, dans les quatre directions ;
+ * — le pouce cache l'écran. L'image fait 320×180 agrandie : les commandes
+ *   mordent forcément dessus, donc elles restent en trait, jamais en aplat ;
+ * — `env(safe-area-inset-*)` partout : l'encoche et la barre de geste mangent
+ *   précisément les bords où l'on veut poser les pouces.
+ */
+
+.tactile-hote {
+  position: absolute;
+  inset: 0;
+  /* L'hôte ne prend rien : seules les zones et les boutons le font. Sans cela
+     il couvrirait le lien de sortie et le voile du son. */
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tactile {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Le jeu ne se joue pas en portrait — le voile de rotation le dit déjà. Les
+   commandes disparaissent avec lui, sinon elles resteraient sensibles derrière
+   un écran qui annonce que la partie est en pause. */
+@media (orientation: portrait) {
+  .tactile { display: none; }
+}
+
+/* ── Le manche flottant ── */
+
+.tactile__zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 46%;
+  height: 82%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* Il naît là où le pouce se pose : `left` et `top` sont écrits par le geste, et
+   la marge négative recentre le disque sous le doigt. Au repos il n'est pas
+   dessiné du tout — un manche fixe qu'on ne touche pas est un décor qui ment
+   sur l'endroit où il faut appuyer. */
+.tactile__socle {
+  position: fixed;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border: 2px solid rgb(65 166 246 / 40%);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 120ms linear;
+}
+
+.tactile__socle.est-vif { opacity: 1; }
+
+.tactile__pommeau {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: rgb(65 166 246 / 20%);
+}
+
+/* ── Les boutons ── */
+
+.tactile__grappe {
+  position: absolute;
+  right: calc(6px + env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  width: 214px;
+  height: 176px;
+  pointer-events: none;
+}
+
+.tactile__bouton {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--encre-pale);
+  font: inherit;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tactile__bouton::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 2px solid rgb(148 176 194 / 45%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 28%);
+  transition:
+    background 80ms linear,
+    border-color 80ms linear;
+}
+
+.tactile__libelle {
+  position: relative;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 90%);
+}
+
+/* Sans clic ni résistance, l'écran est le seul retour possible : l'état enfoncé
+   est franc, pas une nuance. On ne s'appuie pas sur `:active`, qui ne se
+   déclenche pas de façon fiable une fois le `touchstart` neutralisé. */
+.tactile__bouton.est-enfonce::before {
+  border-color: var(--encre);
+  background: rgb(244 244 244 / 30%);
+}
+
+/* Le pouce droit au repos tombe dans le coin : TIR y est, SAUT juste à côté,
+   GREN au-dessus. Aucun des trois ne demande de lever la main. */
+.tactile__bouton--tir { right: 0; bottom: 0; width: 112px; height: 112px; }
+.tactile__bouton--tir::before { border-color: rgb(65 166 246 / 60%); }
+.tactile__bouton--tir.est-enfonce::before {
+  border-color: var(--accent);
+  background: rgb(65 166 246 / 35%);
+}
+.tactile__bouton--saut { right: 106px; bottom: 4px; width: 104px; height: 104px; }
+.tactile__bouton--grenade { right: 8px; bottom: 106px; width: 78px; height: 78px; }
+.tactile__bouton--verrou { right: 92px; bottom: 100px; width: 78px; height: 78px; }
+
+/* Le verrou est un interrupteur : allumé, il doit se voir sans être cherché.
+   Un mode qu'on ne voit pas est un piège — on croit que le personnage a cessé
+   d'obéir. */
+.tactile__bouton--verrou.est-allume {
+  color: var(--fond);
+}
+.tactile__bouton--verrou.est-allume::before {
+  border-color: var(--encre);
+  background: var(--encre);
+}
+
+/* Un téléphone en paysage offre 360 px de haut : tout descend d'un cran, sinon
+   la grappe mange le tiers bas de l'image. */
+@media (orientation: landscape) and (max-height: 400px) {
+  .tactile__grappe { width: 186px; height: 152px; }
+  .tactile__bouton { width: 84px; height: 84px; font-size: 0.625rem; }
+  .tactile__bouton--tir { width: 98px; height: 98px; }
+  .tactile__bouton--saut { right: 92px; bottom: 2px; width: 90px; height: 90px; }
+  .tactile__bouton--grenade { right: 6px; bottom: 92px; width: 68px; height: 68px; }
+  .tactile__bouton--verrou { right: 80px; bottom: 88px; width: 68px; height: 68px; }
+}
+
+/* Un retour d'appui de 80 ms est déjà à la limite du perceptible : qui demande
+   moins de mouvement obtient l'état direct. */
+@media (prefers-reduced-motion: reduce) {
+  .tactile__socle,
+  .tactile__bouton::before { transition: none; }
+}
+
+/*
+ * Le pied de page, quand on joue au doigt.
+ *
+ * Il tient les deux seules sorties du jeu, il porte `pointer-events: auto` sur
+ * ses liens, et il vit au-dessus des commandes dans l'ordre du DOM. Laissé aux
+ * deux coins bas, il occupe très exactement les deux endroits où les pouces se
+ * posent : un pouce qui vise le manche tombait sur « Arcade » et quittait la
+ * partie en cours. Il se replie donc entre les deux mains — la bande basse du
+ * milieu est le seul endroit de l'écran qu'aucun pouce ne traverse.
+ */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  .pied {
+    right: 200px;
+    left: 46%;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+  }
+}
