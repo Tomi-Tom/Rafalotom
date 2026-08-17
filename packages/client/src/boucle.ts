@@ -88,6 +88,24 @@ export interface Boucle {
 
 export function creerBoucle(o: OptionsBoucle): Boucle {
   let vivant = false;
+  /**
+   * **Deux causes de pause, jamais une seule.**
+   *
+   * L'hôte met en pause pour ses propres raisons — un voile de fin de partie,
+   * un téléphone tourné en portrait — et la fenêtre en impose d'autres : onglet
+   * caché, focus perdu. Les mélanger dans un seul booléen était un défaut, et
+   * il se voyait à l'écran : la boucle s'arrêtait sur `blur` et **plus rien ne
+   * la redémarrait**, faute d'écouteur `focus`. Un clic hors de la fenêtre
+   * gelait donc la partie définitivement — le jeu ne reprenait qu'en cachant
+   * puis rémontrant l'onglet, ce qu'aucun joueur ne devine.
+   *
+   * L'inverse est tout aussi vrai, et c'est pourquoi un simple écouteur `focus`
+   * n'aurait pas suffi : il aurait relancé la simulation derrière l'écran
+   * « Plus de vies » et derrière le voile de rotation, au premier retour dans
+   * la fenêtre. La pause effective est la **disjonction** des deux causes.
+   */
+  let pauseHote = false;
+  let pauseFenetre = false;
   let enPause = false;
   let raf = 0;
   let accumulateur = 0;
@@ -158,15 +176,40 @@ export function creerBoucle(o: OptionsBoucle): Boucle {
     });
   }
 
-  function surVisibilite(): void {
-    // Onglet caché : `rAF` est suspendu de toute façon, mais la pause explicite
-    // est ce qui garantit la remise à zéro de l'horloge au retour.
-    boucle.mettreEnPause(document.hidden);
+  /**
+   * L'état de la fenêtre, **relu du DOM** plutôt que déduit de l'événement.
+   *
+   * Trois événements, une seule lecture : `blur` et `focus` ne disent rien de
+   * la visibilité, `visibilitychange` ne dit rien du focus, et un état
+   * reconstitué à partir de leur seul ordre d'arrivée finit toujours par
+   * mentir. `document.hasFocus()` et `document.hidden` sont l'autorité.
+   *
+   * La pause au `blur` reste indispensable : sans elle, le `keyup` n'arrive
+   * jamais et le joueur repart en courant tout seul au retour. Ce qui manquait,
+   * c'est la moitié qui la relâche.
+   */
+  function relireFenetre(): void {
+    pauseFenetre = document.hidden || !document.hasFocus();
+    appliquerPause();
   }
-  function surPerteDeFocus(): void {
-    // Sans pause au `blur`, le `keyup` n'arrive jamais et le joueur repart en
-    // courant tout seul au retour.
-    boucle.mettreEnPause(true);
+
+  /**
+   * Recalcule la pause effective, et ne notifie que sur un vrai changement.
+   *
+   * La remise à zéro de l'horloge **et** de l'accumulateur est ce qui empêche
+   * le rattrapage : la borne à cinq pas seule ne suffit pas — sans elle, le
+   * retour d'un onglet caché trente secondes produit cinq pas à chaque image
+   * pendant plusieurs secondes, et le personnage traverse le niveau tout seul.
+   */
+  function appliquerPause(): void {
+    const v = pauseHote || pauseFenetre;
+    if (enPause === v) return;
+    enPause = v;
+    if (!v) {
+      dernierT = -1;
+      accumulateur = 0;
+    }
+    o.surPause?.(v);
   }
 
   const boucle: Boucle = {
@@ -176,29 +219,29 @@ export function creerBoucle(o: OptionsBoucle): Boucle {
       dernierT = -1;
       accumulateur = 0;
       raf = requestAnimationFrame(image);
-      document.addEventListener('visibilitychange', surVisibilite);
-      window.addEventListener('blur', surPerteDeFocus);
+      document.addEventListener('visibilitychange', relireFenetre);
+      window.addEventListener('blur', relireFenetre);
+      window.addEventListener('focus', relireFenetre);
+      // Un onglet ouvert en arrière-plan démarre en pause, et le premier
+      // `visibilitychange` le réveillera. On ne lit **pas** `hasFocus()` ici :
+      // une page qui se charge pendant qu'on regarde ailleurs se réveille au
+      // `focus`, et jusque-là elle a le droit de tourner devant les yeux de
+      // personne plutôt que de paraître gelée.
+      pauseFenetre = document.hidden;
+      appliquerPause();
     },
     arreter(): void {
       vivant = false;
       cancelAnimationFrame(raf);
       raf = 0;
-      document.removeEventListener('visibilitychange', surVisibilite);
-      window.removeEventListener('blur', surPerteDeFocus);
+      document.removeEventListener('visibilitychange', relireFenetre);
+      window.removeEventListener('blur', relireFenetre);
+      window.removeEventListener('focus', relireFenetre);
       terminerReleve();
     },
     mettreEnPause(v: boolean): void {
-      if (enPause === v) return;
-      enPause = v;
-      if (!v) {
-        // Remise à zéro de l'horloge **et** de l'accumulateur. La borne à cinq
-        // pas seule ne suffit pas : sans cette remise à zéro, le retour d'un
-        // onglet caché produit cinq pas de rattrapage à chaque image pendant
-        // plusieurs secondes. Il faut les deux, pas l'une des deux.
-        dernierT = -1;
-        accumulateur = 0;
-      }
-      o.surPause?.(v);
+      pauseHote = v;
+      appliquerPause();
     },
     mesurer(nbImages: number): Promise<Mesure> {
       if (releve !== null) return Promise.reject(new Error('mesure déjà en cours'));

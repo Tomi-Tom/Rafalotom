@@ -21,6 +21,7 @@ import {
   GEL_TOUCHE,
   geler,
   joueurVisible,
+  dansLeVide,
   pasImpact,
   pousser,
   premierContactNuisible,
@@ -34,6 +35,7 @@ import {
   creerJoueur,
   creerJoueurs,
   entiteDe,
+  ecrire,
   ETAT,
   gelDuJoueur,
   IMAGES_MORT,
@@ -78,7 +80,7 @@ function fantassin(s: Scene, xPx: number): number {
 
 function image(s: Scene, motImage = 0): void {
   pasJoueur(s.m, s.d, s.jo, 0, motImage);
-  pasImpact(s.m, s.jo, 0, s.file);
+  pasImpact(s.m, s.d, s.jo, 0, s.file);
   s.m.s[SCA.numeroImage] = s.m.s[SCA.numeroImage]! + 1;
 }
 
@@ -105,6 +107,74 @@ describe('la file d’événements', () => {
     expect(pousser(f, EVENEMENT.tir, 0, 0, 0)).toBe(true);
     expect(pousser(f, EVENEMENT.tir, 0, 0, 0)).toBe(false);
     expect(f.nb).toBe(2);
+  });
+
+  it('publie des positions d’**écran**, jamais des positions monde', () => {
+    // Le contrat le dit depuis le premier jour — « position en pixels d'écran,
+    // pour la spatialisation et les effets » — et les quatre points d'émission
+    // poussaient pourtant un `x` monde. Le client panoramique le son sur
+    // `x − 160` : au bout de cinq mille pixels de couloir, tout se jouait plein
+    // à droite. Un défaut inaudible en test unitaire et évident au casque.
+    const s = plaine();
+    stabiliser(s);
+    s.m.s[SCA.cameraX] = fx(40);
+    s.m.s[SCA.cameraY] = fx(16);
+    fantassin(s, 100);
+    viderFile(s.file);
+    pasImpact(s.m, s.d, s.jo, 0, s.file);
+    const i = entiteDe(s.jo, 0);
+    expect(s.file.nb).toBe(2);
+    expect(s.file.x[0]).toBe((s.m.c.x[i]! >> 8) - 40);
+    expect(s.file.y[0]).toBe((s.m.c.y[i]! >> 8) - 16);
+  });
+
+  it('tue le joueur tombé sous la carte, et le tue même invulnérable', () => {
+    // `decor.ts` pose « vide mortel en bas » depuis le premier jour et
+    // `drapeauTuile` rend fidèlement `MORTEL` sous la dernière rangée. Personne
+    // ne le lisait : `physique.ts` ne regarde que `SOLIDE`. Un joueur qui rate
+    // l'un des deux trous du couloir tombait donc **indéfiniment** — seize
+    // pixels par image, sans sol, sans mort, sans réapparition — pendant que la
+    // caméra continuait de le suivre en abscisse. Aucun des cinq cents tests ne
+    // pouvait l'attraper : aucun ne fait tomber personne.
+    const s = plaine();
+    stabiliser(s);
+    const i = entiteDe(s.jo, 0);
+    const vies = lire(s.jo, CHAMP.VIES, 0);
+
+    // Sous la dernière rangée de tuiles du décor : le vide, pas un trou du sol.
+    s.m.c.y[i] = fx(s.d.hauteurTuiles * 16 + 4);
+    expect(dansLeVide(s.m, s.d, i)).toBe(true);
+    // Fraîchement réapparu, donc invulnérable : une invulnérabilité protège
+    // d'une balle, jamais d'une chute hors de la carte. Sans cette règle, un
+    // saut manqué dans les soixante images qui suivent une réapparition ferait
+    // tomber le temps qu'elle s'épuise, hors du cadre pour toujours.
+    ecrire(s.jo, CHAMP.INVULN, 0, INVULN_REAPPARITION);
+    viderFile(s.file);
+
+    expect(pasImpact(s.m, s.d, s.jo, 0, s.file)).toBe(-1); // aucun agresseur
+    expect(s.m.c.etat[i]).toBe(ETAT.TOUCHE);
+    expect(s.file.type[0]).toBe(EVENEMENT.mort);
+
+    // Et la séquence complète le ramène au point de reprise, une vie en moins.
+    for (let n = 0; n < IMAGES_TOUCHE + IMAGES_MORT + 2; n += 1) {
+      pasJoueur(s.m, s.d, s.jo, 0, 0);
+      pasImpact(s.m, s.d, s.jo, 0, s.file);
+    }
+    expect(lire(s.jo, CHAMP.VIES, 0)).toBe(vies - 1);
+    expect(dansLeVide(s.m, s.d, i)).toBe(false);
+  });
+
+  it('laisse vivre le joueur posé sur la dernière rangée praticable', () => {
+    // La borne, dans l'autre sens : le vide commence **sous** la carte, et pas
+    // un pixel plus haut. Un seuil trop généreux tuerait sur le sol le plus bas.
+    const s = plaine();
+    stabiliser(s);
+    const i = entiteDe(s.jo, 0);
+    expect(dansLeVide(s.m, s.d, i)).toBe(false);
+    s.m.c.y[i] = fx(s.d.hauteurTuiles * 16 - 1);
+    expect(dansLeVide(s.m, s.d, i)).toBe(false);
+    s.m.c.y[i] = fx(s.d.hauteurTuiles * 16);
+    expect(dansLeVide(s.m, s.d, i)).toBe(true);
   });
 
   it('borne la force sur un octet', () => {
@@ -135,7 +205,7 @@ describe('le hitstop', () => {
     const s = plaine();
     stabiliser(s);
     const a = fantassin(s, 100);
-    const agresseur = pasImpact(s.m, s.jo, 0, s.file);
+    const agresseur = pasImpact(s.m, s.d, s.jo, 0, s.file);
     expect(agresseur).toBe(a);
     expect(s.m.c.gelJusqua[a]! - s.m.s[SCA.numeroImage]!).toBe(GEL_MORT);
     // L'invariant du domaine : le joueur ne se fige jamais.
@@ -168,7 +238,7 @@ describe('la détection de contact', () => {
     const s = plaine();
     stabiliser(s);
     fantassin(s, 100);
-    pasImpact(s.m, s.jo, 0, s.file);
+    pasImpact(s.m, s.d, s.jo, 0, s.file);
     // Plus de silhouette, donc plus de boîte à recevoir : un cadavre en vol ne
     // se fait pas tuer une seconde fois.
     expect(s.m.c.anim[entiteDe(s.jo, 0)]).toBe(SILHOUETTE.AUCUNE);
@@ -179,7 +249,7 @@ describe('la détection de contact', () => {
     const s = plaine();
     stabiliser(s);
     const a = fantassin(s, 100);
-    pasImpact(s.m, s.jo, 0, s.file);
+    pasImpact(s.m, s.d, s.jo, 0, s.file);
     const i = entiteDe(s.jo, 0);
     expect(s.m.c.invulnJusqua[i]! - s.m.s[SCA.numeroImage]!).toBe(
       IMAGES_TOUCHE + IMAGES_MORT + INVULN_REAPPARITION,
@@ -258,7 +328,7 @@ describe('le coup encaissé', () => {
     stabiliser(s);
     fantassin(s, 100);
     viderFile(s.file);
-    pasImpact(s.m, s.jo, 0, s.file);
+    pasImpact(s.m, s.d, s.jo, 0, s.file);
     const i = entiteDe(s.jo, 0);
     expect(s.m.c.vy[i]).toBe(V_POP_MORT);
     expect(s.m.c.vx[i]).toBe(0);
@@ -275,13 +345,13 @@ describe('le coup encaissé', () => {
     balle.m.c.couche[b] = COUCHE_COLLISION.TIR_ENNEMI;
     balle.m.c.masque[b] = COUCHE_COLLISION.JOUEUR;
     balle.m.c.regard[b] = 1;
-    expect(pasImpact(balle.m, balle.jo, 0, balle.file)).toBe(b);
+    expect(pasImpact(balle.m, balle.d, balle.jo, 0, balle.file)).toBe(b);
     expect(balle.m.c.drapeaux[b]! & DRAPEAU.MORT).not.toBe(0);
 
     const corps = plaine();
     stabiliser(corps);
     const a = fantassin(corps, 100);
-    pasImpact(corps.m, corps.jo, 0, corps.file);
+    pasImpact(corps.m, corps.d, corps.jo, 0, corps.file);
     // Un ennemi traverse sa victime ; seul un projectile meurt sur elle.
     expect(corps.m.c.drapeaux[a]! & DRAPEAU.MORT).toBe(0);
   });
@@ -290,8 +360,8 @@ describe('le coup encaissé', () => {
     const s = plaine();
     stabiliser(s);
     fantassin(s, 100);
-    expect(pasImpact(s.m, s.jo, 0, s.file)).toBeGreaterThanOrEqual(0);
-    expect(pasImpact(s.m, s.jo, 0, s.file)).toBe(-1);
+    expect(pasImpact(s.m, s.d, s.jo, 0, s.file)).toBeGreaterThanOrEqual(0);
+    expect(pasImpact(s.m, s.d, s.jo, 0, s.file)).toBe(-1);
   });
 });
 

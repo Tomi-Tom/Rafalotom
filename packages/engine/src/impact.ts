@@ -32,6 +32,7 @@ import {
   lireBoite,
 } from './combat.js';
 import { EVENEMENT, NB_ENTITES, type FileEvenements } from './contrat.js';
+import { DECALAGE_TUILE, drapeauTuile, TUILE_DRAPEAU, type Decor } from './decor.js';
 import { DRAPEAU, GENRE, SCA, type Monde } from './entites.js';
 import {
   appliquerTransition,
@@ -40,6 +41,7 @@ import {
   entiteDe,
   indice,
   LIGNE,
+  SIGNAL,
   type Joueurs,
 } from './joueur.js';
 import { SUB, UN } from './reglages.js';
@@ -109,6 +111,69 @@ export const viderFile = (f: FileEvenements): void => {
   f.nb = 0;
 };
 
+/**
+ * Le même empilement, depuis une position **monde** en Q24.8.
+ *
+ * Le contrat est explicite — « position en pixels d'**écran**, pour la
+ * spatialisation et les effets » — et les quatre points d'émission poussaient
+ * pourtant un `x` monde. Le client, lui, panoramique le son sur `x − 160` :
+ * cinq mille pixels de couloir donnaient donc un tir toujours plein à droite,
+ * et un défaut qu'on n'entend qu'au casque, en jouant, cinq minutes après avoir
+ * cru le branchement terminé.
+ *
+ * La soustraction se fait ici et pas dans le client, pour la raison qui vaut
+ * partout ailleurs dans ce moteur : un calcul laissé au client est un calcul
+ * qui n'est pas testé.
+ */
+export function pousserAuCadre(
+  m: Monde,
+  f: FileEvenements,
+  type: number,
+  xQ: number,
+  yQ: number,
+  force: number,
+): boolean {
+  return pousser(
+    f,
+    type,
+    (xQ - m.s[SCA.cameraX]!) >> SUB,
+    (yQ - m.s[SCA.cameraY]!) >> SUB,
+    force,
+  );
+}
+
+/**
+ * Les signaux du personnage qui ont un bruitage, versés dans la file.
+ *
+ * `CHAMP.SIGNAUX` est un masque de bits remis à zéro en tête de `pasJoueur` : il
+ * sert aux couches qui s'enchaînent **dans** l'image et n'alloue rien. La file,
+ * elle, sort de la simulation. Les deux existaient déjà ; personne ne les
+ * reliait, et le saut — le seul des six bruitages qui n'ait aucun autre
+ * émetteur — était donc muet. Un jeu où l'on saute deux cents fois par
+ * traversée sans un bruit, ça ne se voit dans aucun test et ça s'entend à la
+ * première seconde.
+ *
+ * **Ni `COUP`, ni `MORT` ici** : `pasImpact` les publie lui-même, avec la dose
+ * de traumatisme qui va avec, et les republier doublerait le son. On ne prend
+ * que ce dont personne d'autre n'est l'auteur.
+ *
+ * La dose vaut zéro : un saut ne secoue pas l'écran. Le champ `force` est
+ * partagé entre l'intensité du son et la dose de secousse, et le client cumule
+ * la seconde — une valeur non nulle ferait trembler l'image à chaque bond.
+ */
+export function pousserSignauxJoueur(
+  m: Monde,
+  jo: Joueurs,
+  j: number,
+  file: FileEvenements | null,
+): void {
+  if (file === null) return;
+  const signaux = jo.mots[indice(CHAMP.SIGNAUX, j)]!;
+  if ((signaux & SIGNAL.SAUT) === 0) return;
+  const i = entiteDe(jo, j);
+  pousserAuCadre(m, file, EVENEMENT.saut, m.c.x[i]!, m.c.y[i]!, 0);
+}
+
 // ─── Le hitstop ─────────────────────────────────────────────────────────────
 
 /**
@@ -161,15 +226,45 @@ export function premierContactNuisible(m: Monde, iJoueur: number): number {
 // ─── L'étape 11 : les dégâts ────────────────────────────────────────────────
 
 /**
+ * Le vide sous la carte, qui tue.
+ *
+ * `decor.ts` pose la règle depuis le premier jour — « ciel libre en haut, vide
+ * mortel en bas », et `drapeauTuile` rend fidèlement `TUILE_DRAPEAU.MORTEL` sous
+ * la dernière rangée. **Personne ne le lisait.** Aucun autre fichier du moteur
+ * n'importait ce drapeau : `physique.ts` ne regarde que `SOLIDE`. Un joueur qui
+ * rate l'un des deux trous du couloir tombait donc indéfiniment, à seize pixels
+ * par image, pendant que la caméra continuait de le suivre en abscisse : plus
+ * de sol, plus de mort, plus de réapparition, et une partie qu'il faut recharger
+ * à la main. C'est le seul défaut du lot qu'aucun des cinq cents tests ne
+ * pouvait attraper — ils ne font jamais tomber personne.
+ *
+ * On lit la tuile de l'**origine**, c'est-à-dire du milieu des pieds : c'est le
+ * repère de tout le moteur, et c'est le point dont `physique.ts` teste déjà
+ * l'appui.
+ */
+export function dansLeVide(m: Monde, d: Decor, i: number): boolean {
+  const tx = (m.c.x[i]! >> SUB) >> DECALAGE_TUILE;
+  const ty = (m.c.y[i]! >> SUB) >> DECALAGE_TUILE;
+  return (drapeauTuile(d, tx, ty) & TUILE_DRAPEAU.MORTEL) !== 0;
+}
+
+/**
  * Un coup encaissé, ou rien. Renvoie l'index de l'agresseur, ou `-1`.
  *
  * L'invulnérabilité est testée **après** la décrémentation de l'étape 2 : à un,
  * elle protège encore ; à zéro, elle ne protège plus. C'est ce qui rend la borne
  * observable — prendre un coup avec `invuln = 2` ne fait rien et le fait
  * descendre à un, avec `invuln = 1` il fait passer en `Touche`.
+ *
+ * **Le vide passe avant l'invulnérabilité, et il n'a pas d'agresseur.** Une
+ * invulnérabilité protège d'une balle, pas d'une chute hors de la carte : sinon
+ * un joueur qui manque son saut dans les soixante images qui suivent sa
+ * réapparition tomberait le temps qu'elle s'épuise, sans plus jamais revenir
+ * dans le cadre. Le retour reste `-1` — il n'y a personne à geler.
  */
 export function pasImpact(
   m: Monde,
+  d: Decor,
   jo: Joueurs,
   j: number,
   file: FileEvenements | null,
@@ -178,6 +273,15 @@ export function pasImpact(
   const i = entiteDe(jo, j);
   const etat = c.etat[i]!;
   if (etat === ETAT.TOUCHE || etat === ETAT.MORT) return -1;
+
+  if (dansLeVide(m, d, i)) {
+    appliquerTransition(m, jo, j, LIGNE.DEGAT);
+    if (file !== null) {
+      pousserAuCadre(m, file, EVENEMENT.mort, c.x[i]!, c.y[i]!, TRAUMA_MORT_JOUEUR);
+    }
+    return -1;
+  }
+
   if (jo.mots[indice(CHAMP.INVULN, j)]! > 0) return -1;
 
   const a = premierContactNuisible(m, i);
@@ -197,8 +301,8 @@ export function pasImpact(
   }
 
   if (file !== null) {
-    pousser(file, EVENEMENT.mort, c.x[i]! >> SUB, c.y[i]! >> SUB, TRAUMA_MORT_JOUEUR);
-    pousser(file, EVENEMENT.impact, c.x[i]! >> SUB, c.y[i]! >> SUB, TRAUMA_MORT_JOUEUR);
+    pousserAuCadre(m, file, EVENEMENT.mort, c.x[i]!, c.y[i]!, TRAUMA_MORT_JOUEUR);
+    pousserAuCadre(m, file, EVENEMENT.impact, c.x[i]!, c.y[i]!, TRAUMA_MORT_JOUEUR);
   }
   return a;
 }

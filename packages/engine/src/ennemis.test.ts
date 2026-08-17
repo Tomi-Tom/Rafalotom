@@ -49,6 +49,7 @@ import {
 } from './ennemis.js';
 import { fx } from './fixe.js';
 import { NB_POSES_ENNEMI, POSE_ENNEMI } from './poses.js';
+import { LARGEUR_ECRAN } from './reglages.js';
 
 // ─── Une scène minimale : un sol plat, un joueur, un ennemi ─────────────────
 
@@ -310,6 +311,34 @@ describe('le fantassin', () => {
     expect(tirs(m).length).toBe(0);
   });
 
+  it('ne tire jamais depuis l’extérieur du cadre — il entre d’abord', () => {
+    // Le défaut que ce test attrape est le premier qu'on rencontre en jouant, et
+    // il touche la toute première mesure du couloir : le fantassin naît quarante
+    // pixels après le bord droit, sa portée d'engagement fait 168 px, et la
+    // caméra tient le joueur à 192 px du bord gauche — il ne reste donc que
+    // 128 px de cadre devant lui. Le fantassin s'arrêtait à sa portée, c'est-à-
+    // dire **hors champ**, et le joueur mourait d'une balle sortie du néant. Le
+    // réglage dit pourtant l'intention noir sur blanc : « il tire depuis le bord
+    // visible, jamais hors champ ».
+    const { m, d } = scene();
+    joueur(m, 250);
+    const i = ennemi(m, ARCHETYPE.FANTASSIN, 330); // 10 px après le bord droit
+    m.s[SCA.cameraX] = 0;
+
+    let premierTir = -1;
+    let xAuTir = -1;
+    for (let n = 0; n < 400 && premierTir < 0; n += 1) {
+      image(m, d);
+      if (tirs(m).length > 0) {
+        premierTir = n;
+        xAuTir = m.c.x[i]! >> 8;
+      }
+    }
+    expect(premierTir).toBeGreaterThan(0);
+    expect(xAuTir).toBeLessThanOrEqual(LARGEUR_ECRAN);
+    expect(xAuTir).toBeGreaterThanOrEqual(0);
+  });
+
   it('engage à la première pensée une fois dans la bande de tir, soit six images au plus', () => {
     const { m, d } = scene();
     joueur(m, 100);
@@ -465,6 +494,25 @@ describe('le guetteur', () => {
     expect(m.c.etat[i]).toBe(ETAT_GUETTEUR.TAPI);
     expect(hauteurHurt(m, i)).toBe(12);
     expect(m.c.pv[i]).toBe(30);
+  });
+
+  it('reste tapi tant qu’il est hors du cadre, même à portée d’éveil', () => {
+    // Sa portée d'éveil fait 176 px, soit plus que ce que le joueur voit devant
+    // lui quand la caméra le tient à son ancre droite. Un guetteur qui se dresse
+    // hors champ est une balle qui arrive sans tireur.
+    const { m, d } = scene();
+    const j = joueur(m, 250);
+    const i = ennemi(m, ARCHETYPE.GUETTEUR, 400); // 80 px après le bord droit
+    m.s[SCA.cameraX] = 0;
+    for (let n = 0; n < 30; n += 1) image(m, d);
+    expect(m.c.etat[i]).toBe(ETAT_GUETTEUR.TAPI);
+    expect(tirs(m).length).toBe(0);
+
+    // La caméra avance : il entre dans le cadre, et alors seulement il s'éveille.
+    m.s[SCA.cameraX] = fx(150);
+    poserJoueur(m, j, 400);
+    for (let n = 0; n < 30; n += 1) image(m, d);
+    expect(m.c.etat[i]).not.toBe(ETAT_GUETTEUR.TAPI);
   });
 
   it('offre une cible deux fois plus haute à l’image même où il annonce son tir', () => {

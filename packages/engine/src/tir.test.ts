@@ -35,8 +35,12 @@ import {
   ORIENTATION,
   pasJoueur,
   SIGNAL,
+  VISEE_CANON_PAR_ORIENTATION,
   type Joueurs,
 } from './joueur.js';
+import { pose, SURCOUCHE } from './pose.js';
+import { POSE_LONGUEUR } from './poses.js';
+import { pointeArme, SQUELETTE_HEROS } from './silhouette.js';
 import {
   AMORCE_LANCER,
   DEGAT_BALLE,
@@ -141,6 +145,44 @@ describe('les tables de onze', () => {
     }
   });
 
+  it('pose chaque bouche à feu là où le pantin dessine son arme', () => {
+    // Le défaut que ce test attrape a survécu à cinq cents autres : la table de
+    // la spécification 03 est écrite depuis le **centre du corps**, le moteur
+    // l'appliquait à la **ligne des pieds**. Onze à dix-neuf pixels d'écart —
+    // invisibles en test unitaire, évidents à la première image affichée, où la
+    // balle sortait des chevilles d'un personnage qui tient son arme à l'épaule.
+    // `pointeArme` est la seule autorité sur ce pixel ; `ennemis.ts` l'appelle
+    // déjà pour ses propres tirs. Ici on vérifie que la table du joueur dit la
+    // même chose qu'elle.
+    const ANGLES = new Int32Array(POSE_LONGUEUR);
+    const hors = new Int32Array(2);
+    /** Le sens du corps pour chacune des onze orientations. */
+    const SENS = [1, 1, 1, 1, 1, -1, -1, -1, -1, -1, 1];
+    for (let o = 0; o < NB_ORIENTATIONS; o += 1) {
+      const accroupi =
+        o === ORIENTATION.ACCROUPI_DROITE || o === ORIENTATION.ACCROUPI_GAUCHE;
+      pose(
+        ANGLES,
+        accroupi ? ETAT.ACCROUPI : ETAT.REPOS,
+        0,
+        VISEE_CANON_PAR_ORIENTATION[o]!,
+        SURCOUCHE.AUCUNE,
+        0,
+      );
+      pointeArme(SQUELETTE_HEROS, ANGLES, 0, 0, SENS[o]!, hors);
+      expect([TABLE_BOUCHE[o * 2], TABLE_BOUCHE[o * 2 + 1]], `orientation ${o}`)
+        .toEqual([hors[0], hors[1]]);
+    }
+  });
+
+  it('ne fait jamais naître une bouche à feu sous les pieds', () => {
+    // Y compris le lâcher vertical : une grenade posée douze pixels sous la
+    // ligne des pieds naît **dans** la pierre, et le sol la renvoie n'importe où.
+    for (let o = 0; o < NB_ORIENTATIONS; o += 1) {
+      expect(TABLE_BOUCHE[o * 2 + 1], `orientation ${o}`).toBeLessThan(0);
+    }
+  });
+
   it('fige l’arc de la grenade, mesuré sur la simulation discrète', () => {
     /** L'intégration du jeu, à l'identique : `vy += g` puis `y += vy`. */
     function arc(o: number): { images: number; portee: number; apex: number } {
@@ -182,8 +224,14 @@ describe('les tables de onze', () => {
   it('lâche la grenade sous soi au code 10', () => {
     expect(TABLE_LANCER[ORIENTATION.BAS_VERTICAL * 2]).toBe(0);
     expect(TABLE_LANCER[ORIENTATION.BAS_VERTICAL * 2 + 1]).toBe(UN);
-    // La seule bouche à feu sous les pieds de la table : on lâche, on ne jette pas.
-    expect(TABLE_BOUCHE[ORIENTATION.BAS_VERTICAL * 2 + 1]).toBeGreaterThan(0);
+    // Elle est **posée** et non jetée : sa bouche est la plus basse des onze,
+    // c'est-à-dire celle qui tombe le plus près des pieds sans passer dessous.
+    let laPlusBasse = -1 << 30;
+    for (let o = 0; o < NB_ORIENTATIONS; o += 1) {
+      const y = TABLE_BOUCHE[o * 2 + 1]!;
+      if (y > laPlusBasse) laPlusBasse = y;
+    }
+    expect(TABLE_BOUCHE[ORIENTATION.BAS_VERTICAL * 2 + 1]).toBe(laPlusBasse);
   });
 
   it('accorde le rayon de souffle à la boîte du souffle', () => {
@@ -269,8 +317,12 @@ describe('la balle', () => {
     expect(balle).toBeGreaterThanOrEqual(0);
     expect(s.m.c.vx[balle]).toBe(V_BALLE_DIAG);
     expect(s.m.c.vy[balle]).toBe(-V_BALLE_DIAG);
-    expect(s.m.c.x[balle]).toBe(x0 + 7 * UN);
-    expect(s.m.c.y[balle]).toBe(y0 - 9 * UN);
+    // La bouche de la diagonale haute : 9,68 px devant, 28,17 px au-dessus des
+    // pieds — c'est-à-dire le bout du canon que le pantin dessine, et non un
+    // décalage écrit à la main.
+    expect(s.m.c.x[balle]).toBe(x0 + TABLE_BOUCHE[ORIENTATION.HAUT_DIAG_DROITE * 2]!);
+    expect(s.m.c.y[balle]).toBe(y0 + TABLE_BOUCHE[ORIENTATION.HAUT_DIAG_DROITE * 2 + 1]!);
+    expect(s.m.c.y[balle]).toBeLessThan(y0 - 20 * UN);
     expect(s.m.c.anim[balle]).toBe(SILHOUETTE.BALLE_JOUEUR);
   });
 

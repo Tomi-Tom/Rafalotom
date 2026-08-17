@@ -40,7 +40,8 @@
  *     et souffles du joueur. La grenade relit sa vitesse d'avant la passe pour
  *     rebondir ; une passe générale la lui aurait déjà remise à zéro.
  *  6. `pasImpact` — étape 11, et **la seule autorité** sur les dégâts subis par
- *     le joueur. Elle passe **avant** `resoudreCombat` : c'est ce qui donne au
+ *     le joueur, vide mortel sous la carte compris — d'où le décor en argument.
+ *     Elle passe **avant** `resoudreCombat` : c'est ce qui donne au
  *     joueur le premier refus sur tout contact nuisible, après quoi sa
  *     silhouette a disparu et son `invulnJusqua` couvre la séquence entière —
  *     de sorte que la boucle de croisement ne le voit jamais comme cible. Rien
@@ -117,7 +118,12 @@ import {
   poserReprise,
   type Joueurs,
 } from './joueur.js';
-import { creerFileEvenements, pasImpact, viderFile } from './impact.js';
+import {
+  creerFileEvenements,
+  pasImpact,
+  pousserSignauxJoueur,
+  viderFile,
+} from './impact.js';
 import { pasJoueur } from './joueur.js';
 import {
   creerLecteur,
@@ -184,14 +190,16 @@ export const DEPART_DEFAUT_PX = LARGEUR_ECRAN >> 3;
  * pixels plus loin. Le retour se jouait donc **hors cadre**, et la rencontre
  * attendait un joueur qu'elle ne voyait plus.
  *
- * On réapparaît à l'ancre gauche de la caméra, c'est-à-dire là où la caméra
- * tient le joueur quand elle le suit : aucune autre abscisse n'est justifiable,
- * et celle-là ne fait entrer aucun nouveau réglage.
+ * L'abscisse se déduit d'un X de caméra et d'un retrait, et les deux appelants
+ * n'ont pas le même retrait — voir le pas, plus bas. Aucun des deux ne fait
+ * entrer de nouveau réglage.
+ *
+ * @param camXPx le X de caméra où l'on renaîtra, en pixels.
+ * @param ancre le retrait depuis le bord gauche du cadre, en pixels.
  */
-function poserRepriseAuxJoueurs(p: Partie): void {
-  const camXPx = p.apparitions.xReprise;
+function poserRepriseAuxJoueurs(p: Partie, camXPx: number, ancre: number): void {
   if (camXPx === SANS_REPRISE) return;
-  const xPx = camXPx + ANCRE_GAUCHE;
+  const xPx = camXPx + ancre;
   const ySol = ySolSous(p.partition.decor, xPx);
   if (ySol < 0) return; // une reprise au-dessus d'un trou n'en est pas une
   for (let j = 0; j < p.nbJoueurs; j += 1) poserReprise(p.joueurs, j, xPx * UN, ySol * UN);
@@ -325,24 +333,58 @@ export function pas(p: Partie, entrees: Entrees): void {
   majCamera(p.camera, p, d, p.c.x[i0]!, p.c.y[i0]!);
   for (let j = 0; j < n; j += 1) bornerAuVerrou(p.camera, p, entiteDe(jo, j));
 
+  // 3 bis — les bruitages du personnage, **après** la caméra et pas avant : la
+  // file publie des positions d'écran, et les publier avec la caméra de l'image
+  // précédente panoramiquerait le son d'un saut sur la mauvaise oreille. Ce
+  // n'est pas de l'état : rien de ce qui suit ne le relit.
+  for (let j = 0; j < n; j += 1) pousserSignauxJoueur(p, jo, j, p.evenements);
+
   // 4 — étape 10 : la cadence, la balle, l'amorce de lancer.
   for (let j = 0; j < n; j += 1) pasTir(p, jo, j, entrees[j] ?? 0, p.evenements);
   // 5 — balles, grenades et souffles du joueur : ils se déplacent ici.
   pasProjectiles(p, d, p.evenements);
   // 6 — étape 11, avant le combat : le joueur a le premier refus sur les coups.
-  for (let j = 0; j < n; j += 1) pasImpact(p, jo, j, p.evenements);
+  for (let j = 0; j < n; j += 1) pasImpact(p, d, jo, j, p.evenements);
 
   // 7 — après la caméra, avant les ennemis.
   const repriseAvant = p.apparitions.xReprise;
+  const verrouAvant = p.apparitions.xVerrou;
   avancerApparitions(p.apparitions, p.partition);
   // Une reprise franchie ne vaut que si le joueur y revient : on la lui pose
   // dans l'image même, et une comparaison suffit à ne pas la reposer ensuite.
-  if (p.apparitions.xReprise !== repriseAvant) poserRepriseAuxJoueurs(p);
+  if (p.apparitions.xReprise !== repriseAvant) {
+    // Une reprise déclarée se joue à l'ancre gauche : c'est là que la caméra
+    // tient le joueur quand elle le suit, donc là où il se retrouve après avoir
+    // marché jusqu'ici.
+    poserRepriseAuxJoueurs(p, p.apparitions.xReprise, ANCRE_GAUCHE);
+  } else if (p.apparitions.xVerrou !== verrouAvant && p.apparitions.xVerrou !== SANS_REPRISE) {
+    // **Un verrou qui se ferme est un point de reprise, et il le faut.**
+    // La partition n'écrit ses `reprise` que là où le rythme respire — dans le
+    // couloir, une seule, et elle tombe **après** le premier verrou. Mourir
+    // dans cette première rencontre renvoyait donc au tout premier pixel du
+    // niveau pendant que la caméra restait figée seize cents pixels plus loin :
+    // le joueur renaissait hors champ, invisible, devant une arène qui
+    // l'attendait sans le voir, et il n'avait plus qu'à marcher quatorze
+    // secondes à l'aveugle en espérant rentrer dans l'image. `bornerAuVerrou`
+    // refuse de le rattraper, et il a raison — un mur repousse, il n'attire pas.
+    //
+    // Un verrou est un combat qu'on doit gagner sur place : le seul endroit
+    // justifiable pour y renaître est celui d'où on l'a engagé.
+    //
+    // **Une tuile après le bord du cadre, et non l'ancre.** L'ancre vaut 192 px
+    // et poserait le joueur au milieu de l'arène, c'est-à-dire au milieu des
+    // caisses et des perchoirs qui la meublent — coincé contre l'un d'eux une
+    // fois sur deux. On revient par où l'on est entré, et cette bande-là est la
+    // seule dont on sache qu'elle est dégagée : la caméra l'avait déjà traversée
+    // quand le verrou s'est fermé.
+    poserRepriseAuxJoueurs(p, p.apparitions.xVerrou, TUILE);
+  }
 
   // 8 — les cinq croisements : les dégâts sont posés sur place.
   resoudreCombat(p);
-  // 9 — entre le combat et la purge : c'est là que naissent les chutes.
-  avancerEnnemis(p, d, p.apparitions.difficulte);
+  // 9 — entre le combat et la purge : c'est là que naissent les chutes, et
+  // c'est le seul endroit qui sache qu'un ennemi vient de tomber — d'où la file.
+  avancerEnnemis(p, d, p.apparitions.difficulte, p.evenements);
   // 10 — on libère ce qui a été marqué, et rien d'autre.
   purger(p);
 }

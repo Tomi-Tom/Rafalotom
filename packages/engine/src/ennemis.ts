@@ -40,8 +40,8 @@
  * simulation de l'ordre d'allocation.
  */
 
-import type { Fixe } from './contrat.js';
-import { NB_ENTITES } from './contrat.js';
+import type { Fixe, FileEvenements } from './contrat.js';
+import { EVENEMENT, NB_ENTITES } from './contrat.js';
 import { aleaBorne } from './alea.js';
 import { COUCHE_COLLISION, SILHOUETTE } from './combat.js';
 import {
@@ -57,6 +57,9 @@ import type { Decor } from './decor.js';
 import { fmul } from './fixe.js';
 // Une seule gravité dans le dépôt : celle du personnage. Voir `GRAVITE`, plus bas.
 import { GRAVITE_MONTEE } from './joueur.js';
+// La file de sortie, et la dose de secousse d'une chute d'ennemi. `impact.ts`
+// n'importe rien d'ici : le sens unique vaut cycle évité.
+import { pousserAuCadre, TRAUMA_GROS_ENNEMI } from './impact.js';
 import { ETAT_IMPACT_DECOR, deplacerActeur, deplacerProjectile } from './physique.js';
 import { doitPenser } from './pensee.js';
 import { poseNommee } from './pose.js';
@@ -828,6 +831,30 @@ function tick60Guetteur(m: Monde, i: number, difficulte: number): void {
 
 // ─── Les décisions, à 10 Hz ─────────────────────────────────────────────────
 
+/**
+ * L'ennemi est-il **dans le cadre** ?
+ *
+ * Les deux portées d'engagement — 168 px pour le fantassin, 176 pour le
+ * guetteur — sont annotées « il tire depuis le bord visible, jamais hors
+ * champ », et elles supposent un joueur au milieu de l'écran. Il n'y est jamais :
+ * la caméra le tient à son ancre droite dès qu'il avance, c'est-à-dire à 192 px
+ * du bord gauche, et il ne reste alors que **128 px** de cadre devant lui. Les
+ * quarante pixels d'écart, ce sont exactement ceux où naît le premier fantassin
+ * du couloir — qui s'arrêtait donc juste après le bord droit pour y tirer,
+ * invisible, sur un joueur qui n'avait rien à lire.
+ *
+ * On ne touche pas aux portées : elles règlent la distance de combat, et la
+ * corriger déréglerait aussi les rencontres où le joueur recule. On ajoute la
+ * condition qui manquait, celle que le commentaire du réglage énonçait déjà.
+ * Le fantassin, lui, continue de marcher tant qu'il n'est pas entré — sans quoi
+ * on aurait remplacé un tireur invisible par une statue invisible.
+ */
+function dansLeCadre(m: Monde, i: number): boolean {
+  const x = m.c.x[i]! >> SUB;
+  const camGauche = m.s[SCA.cameraX]! >> SUB;
+  return x >= camGauche && x <= camGauche + LARGEUR_ECRAN;
+}
+
 function penserFantassin(m: Monde, i: number, difficulte: number): void {
   const c = m.c;
   const etat = c.etat[i]!;
@@ -870,7 +897,7 @@ function penserFantassin(m: Monde, i: number, difficulte: number): void {
   const d = abs(cx - x);
   const dy = abs((c.y[cible]! >> SUB) - y);
 
-  if (dy > p(PARAM.BANDE_Y) || d > p(PARAM.PORTEE_MAX)) {
+  if (dy > p(PARAM.BANDE_Y) || d > p(PARAM.PORTEE_MAX) || !dansLeCadre(m, i)) {
     c.animImage[i] = vers;
     return;
   }
@@ -897,7 +924,10 @@ function penserGuetteur(m: Monde, i: number, difficulte: number): void {
 
   const cible = joueurLePlusProche(m, i);
   const eveil = parametre(ARCHETYPE.GUETTEUR, difficulte, c.variante[i]!, PARAM.PORTEE_MAX);
-  const enPortee = cible >= 0 && abs((c.x[cible]! >> SUB) - (c.x[i]! >> SUB)) <= eveil;
+  const enPortee =
+    cible >= 0 &&
+    abs((c.x[cible]! >> SUB) - (c.x[i]! >> SUB)) <= eveil &&
+    dansLeCadre(m, i);
 
   if (enPortee) {
     entrerEtat(m, i, ETAT_GUETTEUR.VISEE, difficulte);
@@ -949,7 +979,12 @@ function pasTirEnnemi(m: Monde, d: Decor, i: number, camGauchePx: number): void 
  * avant le combat, tout marcherait encore — les corps disparaîtraient
  * simplement à l'instant du coup.
  */
-export function avancerEnnemis(m: Monde, d: Decor, difficulte: number): void {
+export function avancerEnnemis(
+  m: Monde,
+  d: Decor,
+  difficulte: number,
+  file: FileEvenements | null = null,
+): void {
   const c = m.c;
   const image = m.s[SCA.numeroImage]!;
   const camGauchePx = m.s[SCA.cameraX]! >> SUB;
@@ -976,6 +1011,15 @@ export function avancerEnnemis(m: Monde, d: Decor, difficulte: number): void {
     if (c.etat[i] !== mort && c.pv[i]! <= 0) {
       c.drapeaux[i] = c.drapeaux[i]! & ~DRAPEAU.MORT;
       entrerEtat(m, i, mort, difficulte);
+      // **Le seul endroit du moteur qui sache qu'un ennemi vient de tomber.**
+      // `resoudreCombat` retranche les points de vie sans laisser de marqueur —
+      // « il n'existe pas de marqueur touché cette image » — et c'est ici qu'on
+      // reprend le drapeau qu'il a posé. Sans cette ligne, abattre un homme ne
+      // fait aucun bruit : on l'entend tout de suite en jouant, et jamais dans
+      // un test qui ne regarde que des points de vie.
+      if (file !== null) {
+        pousserAuCadre(m, file, EVENEMENT.impact, c.x[i]!, c.y[i]!, TRAUMA_GROS_ENNEMI);
+      }
     }
     if ((c.drapeaux[i]! & DRAPEAU.MORT) !== 0) continue;
 

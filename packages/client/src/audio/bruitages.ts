@@ -190,17 +190,45 @@ SONS[EVENEMENT.ramassage] = {
 
 const NB_SONS = 6;
 
-/** Dernière image où chaque son a été joué, pour l'anti-répétition. */
-const derniereImage = new Int32Array(NB_SONS).fill(-1000);
+/** Dernier instant, en millisecondes réelles, où chaque son a été joué. */
+const derniereMs = new Float64Array(NB_SONS).fill(-1e9);
 
 /**
- * Deux images (33 ms) entre deux occurrences du même son.
+ * Soixante-dix millisecondes entre deux occurrences du même son.
  *
  * Sans ce filtre, huit tirs déclenchés dans le même pas se superposent presque
  * en phase et se peignent en filtre en peigne : un bruit métallique qui n'a rien
  * à voir avec le son d'origine.
+ *
+ * **En millisecondes réelles, et non en images d'affichage** — c'était un
+ * défaut d'unité, et il rendait le garde-fou d'autant plus faible que l'écran
+ * était bon. L'écart valait « deux images » : 33 ms à 60 Hz, mais **14 ms à
+ * 144 Hz**, où le même bruitage pouvait donc repartir soixante-douze fois par
+ * seconde. Un tir automatique tenu à l'appui devient alors un bourdonnement
+ * continu, et c'est le genre de chose qu'on ne mesure jamais parce qu'on
+ * développe sur l'écran qui pardonne.
+ *
+ * Soixante-dix, parce que la cadence la plus rapide du jeu est celle du tir
+ * accroupi — six images, soit 100 ms. Le seuil laisse donc passer **tous** les
+ * tirs légitimes avec trente millisecondes de marge, et plafonne à quatorze
+ * déclenchements par seconde ce qu'aucune dérive de la simulation ne pourra
+ * rendre insupportable.
  */
-const ANTI_REPETITION = 2;
+export const ECART_MINIMAL_MS = 70;
+
+/**
+ * Ce son a-t-il le droit de repartir maintenant ? Le note s'il l'a.
+ *
+ * Elle porte son effet de bord — c'est un garde-fou, pas un prédicat — et elle
+ * est exportée pour être **testée sans navigateur** : tout le reste de ce
+ * fichier a besoin d'un `AudioContext`, celle-ci n'a besoin que d'une horloge.
+ */
+export function doitJouer(type: number, maintenantMs: number): boolean {
+  if (type < 0 || type >= NB_SONS) return false;
+  if (maintenantMs - derniereMs[type]! < ECART_MINIMAL_MS) return false;
+  derniereMs[type] = maintenantMs;
+  return true;
+}
 
 /** Au-delà d'un écran de distance, le son est ignoré : il ne sert plus à rien. */
 const PORTEE = LARGEUR_ECRAN;
@@ -216,8 +244,12 @@ const PAN_MAX = 0.6;
 /**
  * Joue les événements d'une image. Les positions sont déjà en pixels d'écran
  * (contrat), donc la caméra n'entre pas ici.
+ *
+ * @param maintenantMs l'horloge réelle, en millisecondes. C'est l'hôte qui la
+ *   fournit : ce fichier ne décide pas quand il est, il décide seulement si
+ *   c'est trop tôt.
  */
-export function jouerEvenements(file: FileEvenements, noImage: number): void {
+export function jouerEvenements(file: FileEvenements, maintenantMs: number): void {
   for (let i = 0; i < file.nb; i++) {
     const type = file.type[i]!;
     const spec = SONS[type];
@@ -227,8 +259,7 @@ export function jouerEvenements(file: FileEvenements, noImage: number): void {
     const ecart = x - MILIEU;
     if (ecart > PORTEE || ecart < -PORTEE) continue;
 
-    if (noImage - derniereImage[type]! < ANTI_REPETITION) continue;
-    derniereImage[type] = noImage;
+    if (!doitJouer(type, maintenantMs)) continue;
 
     let pan = ecart / MILIEU;
     if (pan > 1) pan = 1;
@@ -239,5 +270,5 @@ export function jouerEvenements(file: FileEvenements, noImage: number): void {
 
 /** Remise à zéro de l'anti-répétition — après une pause, l'horloge a sauté. */
 export function reinitialiserAntiRepetition(): void {
-  derniereImage.fill(-1000);
+  derniereMs.fill(-1e9);
 }

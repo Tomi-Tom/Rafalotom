@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { alea } from './alea.js';
 import { COUCHE_COLLISION, SILHOUETTE } from './combat.js';
-import { BIT, FRONT, NB_ENTITES } from './contrat.js';
+import { BIT, EVENEMENT, FRONT, NB_ENTITES } from './contrat.js';
 import { cameraXPx, libererCamera, verrouillerCamera } from './camera.js';
 import { drapeauTuile, TUILE_DRAPEAU } from './decor.js';
 import { creerEntite, DRAPEAU, GENRE, indexDe, SCA } from './entites.js';
@@ -40,6 +40,7 @@ import { SANS_REPRISE } from './apparition.js';
 import { TABLE_BOUCHE, TABLE_TIR as TABLE_VITESSE_TIR } from './tir.js';
 import type { Partition } from './partition.js';
 import {
+  camXPartie,
   capturerPartie,
   construireDecor,
   creerInstantanePartie,
@@ -49,7 +50,7 @@ import {
   restaurerPartie,
   type Partie,
 } from './pas.js';
-import { LARGEUR_ECRAN, MAX_ENTITES, TUILE, UN } from './reglages.js';
+import { LARGEUR_ECRAN, MAX_ENTITES, SUB, TUILE, UN } from './reglages.js';
 import brut from './niveaux/couloir.json';
 
 const couloir = brut as unknown as Partition;
@@ -432,8 +433,30 @@ function rejouerChaos(nbPas: number, instantaneAu: number): {
  * sait dire ce qui a changé n'est pas une constante périmée, c'est une
  * simulation qui a dérivé à l'insu de tout le monde — et la refiger, c'est
  * effacer la seule trace qu'on en avait.
+ *
+ * ─── CE QUI L'A FAIT BOUGER, ET RIEN D'AUTRE ────────────────────────────────
+ *
+ * `0xe4976c96` → `0xfbf91c92`, et la cause est **une seule table** :
+ * `TABLE_BOUCHE`, les onze bouches à feu du personnage. Elles étaient écrites
+ * depuis le **centre du corps** alors que le moteur les applique à la **ligne
+ * des pieds** ; elles valent désormais, une par une, le `pointeArme()` que le
+ * pantin dessine, et un test de `tir.test.ts` les recalcule au lieu de les
+ * croire. Une bouche à feu est de l'état simulé — c'est le `x, y` de naissance
+ * de chaque balle et de chaque grenade —, donc l'empreinte devait bouger.
+ *
+ * La vérification a été faite dans l'autre sens, parce que c'est le seul qui
+ * prouve quelque chose : en remettant l'ancienne table et **rien qu'elle**, la
+ * somme d'or d'origine revient au bit près. Les trois autres changements de la
+ * même série ne la déplacent pas d'un iota — la condition « l'ennemi ne tire
+ * pas hors du cadre », le vide mortel sous la carte, et surtout **les quatre
+ * points d'émission de bruitages**, qui n'ont aucune raison d'entrer dans
+ * l'état simulé et n'y sont pas entrés. Le contrat le dit — « deux machines qui
+ * simulent la même partie doivent produire le même état, pas forcément le même
+ * ressenti » — et c'est désormais un test qui le tient, pas une intention :
+ * voir « la file d'événements n'entre pas dans l'empreinte, quoi qu'on y
+ * mette », plus bas.
  */
-const SOMME_OR_10K = 0xe4976c96;
+const SOMME_OR_10K = 0xfbf91c92;
 
 describe('la somme de contrôle sur 10 000 pas', () => {
   it('rend deux fois la même empreinte depuis la même graine', () => {
@@ -472,6 +495,94 @@ describe('la somme de contrôle sur 10 000 pas', () => {
     p.apparitions.lecteur.curseur = 0;
     restaurerPartie(p, instantane);
     expect(p.apparitions.lecteur.curseur).toBeGreaterThan(0);
+  });
+});
+
+// ─── La file d'événements, branchée bout à bout ─────────────────────────────
+
+/** Les types poussés par une image, dans l'ordre. */
+const typesDe = (p: Partie): number[] =>
+  Array.from(p.evenements.type.subarray(0, p.evenements.nb));
+
+describe('la file d’événements', () => {
+  it('n’entre pas dans l’empreinte, quoi qu’on y mette', () => {
+    // **Le piège nommé du branchement audio.** Le contrat exclut la file de la
+    // somme de contrôle — « deux machines qui simulent la même partie doivent
+    // produire le même état, pas forcément le même ressenti ». Le jour où un
+    // événement sonore entre dans l'état simulé, la somme d'or bouge sans qu'un
+    // seul comportement ait changé, et personne ne sait plus dire pourquoi.
+    // Ici on saborde la file d'une des deux parties à chaque image : si
+    // l'empreinte la lisait, ne fût-ce que par un compteur, elles divergeraient.
+    const a = creerPartie(couloir, 0x51d3);
+    const b = creerPartie(couloir, 0x51d3);
+    const mot = entreesDe(tenu(BIT.droite, BIT.tir));
+    for (let t = 0; t < 900; t += 1) {
+      pas(a, mot);
+      pas(b, mot);
+      const f = b.evenements;
+      f.nb = f.type.length;
+      for (let k = 0; k < f.nb; k += 1) {
+        f.type[k] = 0xff;
+        f.x[k] = 0x7fff;
+        f.y[k] = -0x7fff;
+        f.force[k] = 0xff;
+      }
+      expect(empreintePartie(b)).toBe(empreintePartie(a));
+    }
+  });
+
+  it('publie le saut du personnage — le seul bruitage sans autre émetteur', () => {
+    // `SIGNAL.SAUT` existait, la file existait, et rien ne les reliait : sauter
+    // ne faisait aucun bruit. Ça ne se voit dans aucun test de règle, et ça
+    // s'entend à la première seconde de jeu.
+    const p = creerPartie(PLAT, 1);
+    pas(p, RIEN);
+    expect(typesDe(p)).not.toContain(EVENEMENT.saut);
+    pas(p, entreesDe(presse(BIT.saut)));
+    expect(typesDe(p)).toContain(EVENEMENT.saut);
+    // Une seule fois : le maintien ne rejoue pas le son à chaque image.
+    pas(p, entreesDe(tenu(BIT.saut)));
+    expect(typesDe(p)).not.toContain(EVENEMENT.saut);
+  });
+
+  it('publie la chute d’un ennemi abattu', () => {
+    // `avancerEnnemis` est le seul endroit du moteur qui sache qu'un ennemi
+    // vient de tomber — `resoudreCombat` retranche les points de vie sans
+    // laisser de marqueur. Le pas doit donc lui passer la file, faute de quoi
+    // abattre un homme reste silencieux.
+    const p = creerPartie(PLAT, 1);
+    pas(p, RIEN);
+    const i = indexDe(creerEnnemi(p, ARCHETYPE.FANTASSIN, 100, 160, 0, 1, 100, 0, -1, 3));
+    p.c.etat[i] = ETAT_FANTASSIN.MARCHE;
+    p.c.pv[i] = 0;
+    pas(p, RIEN);
+    expect(typesDe(p)).toContain(EVENEMENT.impact);
+    expect(p.c.etat[i]).toBe(etatMortDe(ARCHETYPE.FANTASSIN));
+    // Et une seule fois : la chute dure dix-huit images, le bruit une seule.
+    pas(p, RIEN);
+    expect(typesDe(p)).not.toContain(EVENEMENT.impact);
+  });
+
+  it('publie des positions d’écran, et non des positions monde', () => {
+    // Le contrat le dit — « position en pixels d'écran » — et le client
+    // panoramique le son sur `x − 160`. Au bout de cinq mille pixels de
+    // couloir, une position monde jetterait tout le son plein à droite, sans
+    // qu'aucun test unitaire ne s'en aperçoive : c'est un défaut qu'on n'entend
+    // qu'au casque. On s'éloigne donc franchement de l'origine avant de mesurer.
+    const p = creerPartie(PLAT, 1);
+    const i = entiteDe(p.joueurs, 0);
+    for (let t = 0; t < 400; t += 1) pas(p, entreesDe(tenu(BIT.droite)));
+    expect(camXPartie(p)).toBeGreaterThan(LARGEUR_ECRAN);
+
+    pas(p, entreesDe(presse(BIT.saut) | tenu(BIT.droite)));
+    const saut = typesDe(p).indexOf(EVENEMENT.saut);
+    expect(saut).toBeGreaterThanOrEqual(0);
+    expect(p.evenements.x[saut]).toBe((p.c.x[i]! >> SUB) - camXPartie(p));
+    // Et ce n'est pas la position monde qui se serait trouvée juste : le
+    // personnage est à plus d'un écran de l'origine.
+    expect(p.evenements.x[saut]).not.toBe(p.c.x[i]! >> SUB);
+    expect(p.evenements.x[saut]).toBeGreaterThanOrEqual(0);
+    expect(p.evenements.x[saut]).toBeLessThanOrEqual(LARGEUR_ECRAN);
   });
 });
 
@@ -596,6 +707,16 @@ function piloter(p: Partie, precedent: number): number {
       vers = dx >= 0 ? BIT.droite : BIT.gauche;
       plante = true;
     }
+    // **On ne tire pas collé.** La bouche à feu sort treize pixels devant le
+    // corps — c'est celle que le pantin dessine — et une hurtbox en fait douze
+    // à dix-huit de large : à bout portant, la balle naît **derrière** sa cible
+    // et s'en va sans la toucher. Le pilote recule donc d'une longueur de corps
+    // avant de se planter. Sans cette ligne il lui arrive de se poster sur le
+    // guetteur maître d'un verrou et de tirer dans le vide indéfiniment.
+    if (ecart < 24) {
+      vers = dx >= 0 ? BIT.gauche : BIT.droite;
+      plante = false;
+    }
   }
 
   // ─── 4. Le sol devant, du côté où l'on marche ─────────────────────────────
@@ -658,6 +779,40 @@ function verifierCoherence(p: Partie, iJoueur: number): void {
   expect(camX).toBeLessThanOrEqual(p.partition.largeurPx);
 }
 
+/**
+ * Mille cinq cents pas du pilote sur le couloir, et l'empreinte qui en sort.
+ *
+ * Le pilote est déterministe — il lit l'état, il n'a ni mémoire ni hasard — donc
+ * cette valeur est aussi stable que celle du chaos, et elle voit ce que l'autre
+ * ne voit jamais.
+ */
+function empreinteDuPilote(): number {
+  const p = creerPartie(couloir, 0x2e7a, 0);
+  const entrees = Int32Array.of(0, 0);
+  for (let t = 0; t < 1_500; t += 1) {
+    entrees[0] = piloter(p, entrees[0]!);
+    pas(p, entrees);
+  }
+  return empreintePartie(p);
+}
+
+/**
+ * La somme d'or du pilote. Les mêmes règles que l'autre, mot pour mot : on ne
+ * la change que quand une règle a changé, et le commit doit dire laquelle.
+ *
+ * **Une réserve à connaître avant de s'y fier.** Contrairement à la somme du
+ * chaos, dont les entrées sortent du générateur, celle-ci dépend aussi de
+ * `piloter` — un outil de test. Toucher au pilote la déplacera sans qu'aucune
+ * règle du jeu n'ait bougé. C'est le prix d'un scénario qui va quelque part, et
+ * c'est pourquoi les deux cohabitent : l'une est insensible au pilote mais ne
+ * voit jamais un ennemi, l'autre voit la partie entière mais partage son sort
+ * avec le bot. Quand l'une bouge et pas l'autre, l'écart dit déjà où chercher.
+ *
+ * Elle naît avec deux règles : `TABLE_BOUCHE` remise à l'aplomb de l'arme
+ * dessinée, et le point de reprise d'un verrou posé à l'entrée de son arène.
+ */
+const SOMME_OR_PILOTE = 0x2f7406ec;
+
 describe('la partie complète', () => {
   it('traverse le couloir du début à la fin sans exception ni état incohérent', () => {
     const p = creerPartie(couloir, 0x2e7a, 0);
@@ -684,20 +839,72 @@ describe('la partie complète', () => {
   });
 
   it('rejoue le même couloir à l’identique depuis les mêmes entrées', () => {
-    const jouer = (): number => {
-      const p = creerPartie(couloir, 0x2e7a, 0);
-      const entrees = Int32Array.of(0, 0);
-      for (let t = 0; t < 1_500; t += 1) {
-        entrees[0] = piloter(p, entrees[0]!);
-        pas(p, entrees);
-      }
-      return empreintePartie(p);
-    };
-    expect(jouer()).toBe(jouer());
+    expect(empreinteDuPilote()).toBe(empreinteDuPilote());
+  });
+
+  it('vaut la seconde somme d’or, celle qui a vu des ennemis', () => {
+    // **Pourquoi une deuxième.** La somme d'or de dix mille pas est calculée sur
+    // des entrées tirées au hasard, et le hasard, en run-and-gun, ne va nulle
+    // part : gauche et droite se compensent, le personnage ne quitte jamais les
+    // cent premiers pixels, la caméra ne bouge pas d'un pouce — donc la
+    // partition ne se lit pas, **aucun ennemi ne naît**, aucun verrou ne se
+    // ferme et aucun trou ne se franchit. Elle prouve le déterminisme du
+    // personnage et de ses projectiles, et rien d'autre. C'est utile, et c'est
+    // la moitié du jeu.
+    //
+    // Celle-ci est prise sur le pilote, qui traverse pour de bon : mille cinq
+    // cents pas, la caméra à onze cents pixels, deux rencontres, des morts et
+    // des réapparitions. Les deux ensemble couvrent ce qu'une seule laissait
+    // passer — et le jour où l'une bouge sans l'autre, l'écart dit déjà de quel
+    // côté chercher.
+    expect(empreinteDuPilote()).toBe(SOMME_OR_PILOTE);
   });
 });
 
 describe('le point de reprise', () => {
+  it('fait toujours réapparaître le joueur **dans le cadre**, verrou compris', () => {
+    // **Le défaut, trouvé en jouant et par aucun autre moyen.** Le couloir
+    // n'écrit qu'un seul point de reprise, et il est à `camX = 2600` — c'est-
+    // à-dire **après** le premier verrou, qui se ferme à 1700. Mourir dans
+    // cette première rencontre renvoyait donc au tout premier pixel du niveau
+    // pendant que la caméra, elle, restait figée seize cents pixels plus loin :
+    // le joueur réapparaissait hors champ, invisible, devant une arène qui
+    // l'attendait sans le voir. `bornerAuVerrou` refuse — à juste titre — de le
+    // téléporter, puisqu'un mur repousse et n'attire pas ; il ne restait donc
+    // qu'à marcher quatorze secondes à l'aveugle pour rentrer dans l'image.
+    //
+    // Un verrou **est** un point de reprise : c'est un combat qu'on doit gagner
+    // sur place, et le seul endroit justifiable pour y renaître est celui d'où
+    // on l'a engagé.
+    // Le pilote, parce qu'il faut se battre pour arriver jusqu'au verrou :
+    // qui se contente de marcher vers la droite meurt trois fois avant.
+    const p = creerPartie(couloir, 0x2e7a, 0);
+    const entrees = Int32Array.of(0, 0);
+    let n = 0;
+    while (p.camera.verrouille === 0 && n < 4_000) {
+      entrees[0] = piloter(p, entrees[0]!);
+      pas(p, entrees);
+      n += 1;
+    }
+    expect(p.camera.verrouille).not.toBe(0);
+    const camX = camXPartie(p);
+    // Le verrou se ferme bien avant la seule reprise déclarée du couloir.
+    expect(couloir.mesures.find((m) => m.reprise === true)!.camX).toBeGreaterThan(camX);
+
+    const i = entiteDe(p.joueurs, 0);
+    appliquerTransition(p, p.joueurs, 0, LIGNE.DEGAT);
+    for (let t = 0; t < 400 && p.c.etat[i] !== ETAT.REPOS && p.c.etat[i] !== ETAT.COURSE; t += 1) {
+      pas(p, RIEN);
+    }
+
+    expect(lire(p.joueurs, CHAMP.VIES, 0)).toBeLessThan(3);
+    const x = p.c.x[i]! >> SUB;
+    const cam = camXPartie(p);
+    expect(x).toBeGreaterThanOrEqual(cam);
+    expect(x).toBeLessThanOrEqual(cam + LARGEUR_ECRAN);
+  });
+
+
   it('ramène le joueur à la reprise franchie, et non au premier pixel du couloir', () => {
     // `partition.ts` sait poser une reprise et `joueur.ts` sait en faire renaître
     // un joueur — mais rien ne reliait les deux : `poserReprise` n'était appelé

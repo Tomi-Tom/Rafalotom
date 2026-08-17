@@ -41,7 +41,7 @@ import {
   SIGNAL,
   type Joueurs,
 } from './joueur.js';
-import { pousser } from './impact.js';
+import { pousserAuCadre } from './impact.js';
 import { deplacerActeur, deplacerProjectile, ETAT_IMPACT_DECOR } from './physique.js';
 import {
   CADENCE_ACCROUPI,
@@ -183,32 +183,38 @@ export const TABLE_LANCER: Readonly<Int32Array> = Int32Array.of(
 );
 
 /**
- * Les onze bouches à feu, en Q24.8, relatives au **milieu des pieds**.
+ * Les onze bouches à feu, en Q24.8, relatives au **milieu des pieds** —
+ * c'est-à-dire à l'origine de l'entité, comme tout le reste du moteur.
  *
- * `y` est négatif vers le haut. **Seul un tir descendant a le droit de sortir
- * sous les pieds** : les deux diagonales basses (3 et 6), qui n'existent qu'en
- * l'air, et le lâcher de grenade (10), qu'on pose au lieu de le jeter.
+ * **Ces valeurs sont celles que le pantin dessine**, et pas d'autres : chacune
+ * est `pointeArme()` appliquée à la pose de repos de la visée correspondante.
+ * Un test les recalcule une par une plutôt que de les croire.
  *
- * Les deux codes accroupis y étaient aussi, à `+4`, et c'était un défaut plutôt
- * qu'un réglage : une balle horizontale partie **quatre pixels sous la ligne du
- * sol** passe sous toutes les hurtbox du jeu, y compris celle du fantassin qui
- * descend pourtant jusqu'aux pieds. Accroupi, le joueur ne touchait donc rien —
- * ce qui vidait de son sens la cadence accroupie plus rapide, c'est-à-dire tout
- * l'intérêt de la position. Quatre pixels **au-dessus** des pieds : c'est
- * l'intérieur du corps accroupi, qui fait douze pixels de haut.
+ * Elles ont longtemps valu autre chose — `(9, -2)` pour un tir horizontal, par
+ * exemple — et l'écart n'était pas un réglage, c'était un défaut de repère : la
+ * table de la spécification 03 est écrite **depuis le centre du corps**, et elle
+ * était appliquée à la ligne des pieds. Onze à dix-neuf pixels plus bas, donc :
+ * la balle sortait des chevilles pendant que le personnage tenait son arme à
+ * l'épaule, le lâcher de grenade tombait douze pixels **dans** la pierre, et le
+ * tir vers le haut naissait dans le ventre. Rien de tout cela ne se voit dans un
+ * test unitaire ; tout se voit à la première image affichée.
+ *
+ * `y` est négatif vers le haut, et **aucune bouche ne sort sous les pieds** :
+ * même le lâcher vertical (code 10) part six pixels au-dessus, sans quoi la
+ * grenade naîtrait sous le sol.
  */
 export const TABLE_BOUCHE: Readonly<Int32Array> = Int32Array.of(
-  0, -13 * UN,
-  7 * UN, -9 * UN,
-  9 * UN, -2 * UN,
-  7 * UN, 5 * UN,
-  9 * UN, -4 * UN,
-  -9 * UN, -4 * UN,
-  -7 * UN, 5 * UN,
-  -9 * UN, -2 * UN,
-  -7 * UN, -9 * UN,
-  0, -13 * UN,
-  0, 12 * UN,
+  125, -8187, // 0 haut (corps à droite) — 0,49 ; −31,98 px
+  2478, -7212, // 1 haut-diagonale droite — 9,68 ; −28,17 px
+  3453, -4859, // 2 droite — 13,49 ; −18,98 px
+  2478, -2506, // 3 bas-diagonale droite — 9,68 ; −9,79 px
+  3263, -3328, // 4 accroupi droite — 12,75 ; −13,00 px
+  -3263, -3328, // 5 accroupi gauche
+  -2478, -2506, // 6 bas-diagonale gauche
+  -3453, -4859, // 7 gauche
+  -2478, -7212, // 8 haut-diagonale gauche
+  -125, -8187, // 9 haut (corps à gauche)
+  125, -1531, // 10 bas vertical — 0,49 ; −5,98 px, la grenade qu'on pose
 );
 
 // ─── Le comptage ────────────────────────────────────────────────────────────
@@ -385,7 +391,7 @@ export function pasTir(
       b[indice(CHAMP.BALLES_VIVES, j)] = b[indice(CHAMP.BALLES_VIVES, j)]! + 1;
       b[indice(CHAMP.SIGNAUX, j)] = b[indice(CHAMP.SIGNAUX, j)]! | SIGNAL.TIR;
       if (file !== null) {
-        pousser(file, EVENEMENT.tir, c.x[k]! >> SUB, c.y[k]! >> SUB, orientation);
+        pousserAuCadre(m, file, EVENEMENT.tir, c.x[k]!, c.y[k]!, orientation);
       }
     }
   }
@@ -476,7 +482,7 @@ export function pasProjectiles(
     emettreSouffle(m, c.x[i]!, c.y[i]!);
     c.drapeaux[i] = c.drapeaux[i]! | DRAPEAU.MORT;
     if (file !== null) {
-      pousser(file, EVENEMENT.explosion, c.x[i]! >> SUB, c.y[i]! >> SUB, TRAUMA_GRENADE);
+      pousserAuCadre(m, file, EVENEMENT.explosion, c.x[i]!, c.y[i]!, TRAUMA_GRENADE);
     }
   }
 }
