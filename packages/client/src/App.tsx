@@ -743,6 +743,39 @@ export function App(): ReactElement {
           <span className="voile__ligne voile__ligne--pale">Clavier ou manette recommandés</span>
         </div>
       )}
+
+      {/*
+        Le pied de page, en DOM et au-dessus des voiles.
+        Il vit dans la bande noire du letterboxing, hors de l'image, et jamais
+        dans la scène : un lien peint dans le canvas n'aurait ni curseur, ni
+        focus clavier, ni menu contextuel — il ne serait plus un lien.
+        Il est **après** les voiles dans l'ordre du DOM pour rester cliquable
+        derrière celui qui déverrouille le son, sans quoi la seule sortie du jeu
+        serait inaccessible tant qu'on n'a pas cliqué ailleurs.
+      */}
+      <footer className="pied">
+        <a
+          className="pied__lien"
+          href="https://arcade.tombp.fr"
+          title="Retour au hub des mini-jeux"
+        >
+          Arcade
+        </a>
+        <span className="pied__signature">
+          fait par{' '}
+          {/* Nouvel onglet : la partie n'a ni sauvegarde ni reprise, quitter la
+              page en pleine course la perdrait entière. */}
+          <a
+            className="pied__lien"
+            href="https://www.tombp.fr"
+            target="_blank"
+            rel="noreferrer"
+            title="Le site de Tomi-Tom (nouvel onglet)"
+          >
+            Tomi-Tom
+          </a>
+        </span>
+      </footer>
     </div>
   );
 }
