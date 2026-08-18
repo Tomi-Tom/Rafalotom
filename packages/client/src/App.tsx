@@ -73,11 +73,13 @@ import {
   creerPartie,
   pas,
 } from '../../engine/src';
+import { SAT_NEUTRE } from '../../engine/src/ambiance';
 import { GENRE, SCA } from '../../engine/src/entites';
 import { cumulerTrauma, decroitreTrauma } from '../../engine/src/impact';
 import { CHAMP, ETAT, entiteDe, lire } from '../../engine/src/joueur';
 import { IDENTIFIANT, NOM_DU_JEU } from '../../engine/src/nom';
 import { chargerNiveau, construireVue } from './ecrans';
+import { appliquerAmbiance } from './rendu/palette';
 import {
   RANG_TERMINE,
   ecrireProgression,
@@ -371,6 +373,11 @@ export function App(): ReactElement {
         if (!vivant || p === null) return;
         ordreCourant = ordre;
         camFin = camFinDe(p);
+        // L'ambiance du niveau, appliquée **avant** la première image : deux
+        // entiers du fond, une rotation de teinte à luma constante, et les
+        // treize couleurs changent de monde. Un niveau qui n'en déclare pas
+        // reçoit l'identité, c'est-à-dire la palette telle qu'elle est écrite.
+        appliquerAmbiance(p.fond?.rot ?? 0, p.fond?.sat ?? SAT_NEUTRE);
         partie = creerPartie(p, GRAINE);
         traumatisme = 0;
         finie = 'aucune';

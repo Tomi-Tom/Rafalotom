@@ -20,6 +20,7 @@
  * nuances intermédiaires sont **calculées** depuis les douze.
  */
 
+import { paletteAmbiance } from '../../../engine/src/ambiance';
 import { NB_COULEURS, PALETTE as PALETTE_MOTEUR } from '../../../engine/src/palette';
 
 /** Ce qu'un indice de couleur peut valoir : `couleur` est un octet au contrat. */
@@ -74,11 +75,40 @@ export function assombrir(canal: number, paliers: number): number {
  * qui a fait valoir « nuit » et « blanc » au même indice.
  */
 export const PALETTE = new Uint32Array(NB_COULEURS * NB_NUANCES);
-for (let i = 0; i < PALETTE.length; i += 1) {
-  const base = PALETTE_MOTEUR[i % NB_COULEURS]!;
-  const paliers = (i / NB_COULEURS) | 0;
-  const r = assombrir((base >> 16) & 255, paliers);
-  const v = assombrir((base >> 8) & 255, paliers);
-  const b = assombrir(base & 255, paliers);
-  PALETTE[i] = ((r << 16) | (v << 8) | b) >>> 0;
+
+/**
+ * Remplit la table depuis les treize couleurs d'un niveau.
+ *
+ * **En place, et c'est délibéré.** Le peintre lit `PALETTE[…]` à chaque sprite
+ * de chaque image ; lui faire suivre une référence qui change au chargement
+ * d'un niveau, c'est ajouter une indirection dans le seul chemin vraiment chaud
+ * du rendu, pour une écriture qui a lieu **une fois par niveau**. La table est
+ * un tampon, pas une valeur.
+ */
+export function remplirPalette(base: Uint32Array): void {
+  for (let i = 0; i < PALETTE.length; i += 1) {
+    const teinte = base[i % NB_COULEURS]!;
+    const paliers = (i / NB_COULEURS) | 0;
+    const r = assombrir((teinte >> 16) & 255, paliers);
+    const v = assombrir((teinte >> 8) & 255, paliers);
+    const b = assombrir(teinte & 255, paliers);
+    PALETTE[i] = ((r << 16) | (v << 8) | b) >>> 0;
+  }
 }
+
+/**
+ * Applique l'ambiance d'un niveau : deux entiers, et tout le décor change de
+ * monde.
+ *
+ * La rotation se fait à luma constante, donc les vingt points d'écart entre le
+ * décor et les entités survivent au changement — c'est ce qui autorise à
+ * appeler ceci sans revérifier quoi que ce soit. Les couleurs de camp (jade,
+ * rose, os, jaune) sont copiées à l'identique par `paletteAmbiance`.
+ */
+export const appliquerAmbiance = (rot: number, sat: number): void =>
+  remplirPalette(paletteAmbiance(rot, sat));
+
+// L'identité au démarrage : la carte, le titre et les menus se peignent avec la
+// palette telle qu'elle est écrite dans le moteur, avant qu'aucun niveau ne soit
+// chargé.
+remplirPalette(PALETTE_MOTEUR);

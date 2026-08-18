@@ -101,6 +101,26 @@ export { cameraXPx, cameraYPx } from './camera.js';
 export type { Fond } from './fond.js';
 export { FOND_DEFAUT, NB_PLANS } from './fond.js';
 
+/**
+ * L'ambiance : deux entiers de plus par niveau, sept mondes, zéro hex ajouté.
+ *
+ * La rotation de teinte se fait à **luma rigoureusement constante**, donc elle
+ * ne peut pas casser les vingt points d'écart qui séparent le décor des
+ * entités. C'est ce qui autorise un niveau à choisir sa couleur sans qu'on
+ * revérifie la lisibilité à chaque fois.
+ */
+export {
+  AMBIANCE,
+  CHROMA_DECOR_MAX,
+  NB_AMBIANCES,
+  NOMS_AMBIANCE,
+  ROT_AMBIANCE,
+  SAT_AMBIANCE,
+  SAT_NEUTRE,
+  paletteAmbiance,
+  paletteDe,
+} from './ambiance.js';
+
 // ─── La liste de dessin ─────────────────────────────────────────────────────
 
 export { CAPACITE_DESSIN, construireListe, creerListeDessin } from './dessin.js';

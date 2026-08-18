@@ -199,6 +199,19 @@ export interface Fond {
   readonly hMax: readonly number[];
   /** Une colonne sur `densite[p]` est émise. 1 = toutes. */
   readonly densite: readonly number[];
+  /**
+   * La rotation de teinte de l'ambiance, en crans de 1/256 de tour.
+   *
+   * Deux entiers de plus — `rot` et `sat` — et le niveau change de monde sans
+   * qu'un seul hexadécimal soit écrit nulle part. La rotation se fait à luma
+   * rigoureusement constante (`ambiance.ts`), donc elle ne peut pas casser la
+   * lisibilité : c'est ce qui la rend libre sur les 256 crans.
+   *
+   * Absent, c'est `NUIT_FROIDE` — l'identité.
+   */
+  readonly rot?: number;
+  /** La saturation de l'ambiance, en Q0.8. 256 vaut ×1,00. Absente, ×1,00. */
+  readonly sat?: number;
 }
 
 /**
