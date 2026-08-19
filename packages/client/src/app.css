@@ -459,8 +459,11 @@ body {
   justify-content: space-between;
   gap: 1rem;
   /* La marge latérale loge les crochets et l'anneau de focus : sans elle, le
-     lien de droite les perdrait hors de l'écran. */
+     lien de droite les perdrait hors de l'écran. La réserve du bas tient la
+     barre de gestes du téléphone à distance — les deux liens finissaient à huit
+     pixels du bord, c'est-à-dire dans la zone où un balayage quitte la page. */
   padding: 0.5rem 1.35rem;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   font-size: 0.6875rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -468,8 +471,19 @@ body {
   pointer-events: none;
 }
 
+/*
+ * Les deux liens du pied mesuraient treize pixels de haut.
+ *
+ * Ils ne peuvent pas emprunter le pseudo-élément d'extension que le reste de
+ * la collection emploie — `::before` et `::after` portent ici les crochets du
+ * menu d'arcade — donc c'est la boîte elle-même qui reçoit son plancher. Le mot
+ * ne change pas de taille : il se centre dans une boîte plus haute.
+ */
 .pied__lien {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   /* La place des crochets est réservée en permanence : sinon leur apparition
      décalerait le mot au moment précis où l'on vise le lien. */
   padding: 0 0.7em;
@@ -486,10 +500,13 @@ body {
  * titre — capitales espacées, bleu d'accent — et non un soulignement, qui
  * appartient au texte courant dont cette page n'a pas une ligne.
  */
+/* Les crochets se calent sur le milieu de la boîte et non sur son haut : celle-ci
+   est désormais plus haute que le mot, et un crochet ancré en haut flotterait
+   au-dessus de lui. */
 .pied__lien::before,
 .pied__lien::after {
   position: absolute;
-  top: 0;
+  top: 50%;
   opacity: 0;
   transition:
     opacity 180ms ease,
@@ -499,13 +516,13 @@ body {
 .pied__lien::before {
   content: '[';
   left: 0;
-  transform: translateX(0.35em);
+  transform: translate(0.35em, -50%);
 }
 
 .pied__lien::after {
   content: ']';
   right: 0;
-  transform: translateX(-0.35em);
+  transform: translate(-0.35em, -50%);
 }
 
 .pied__lien:hover,
@@ -518,7 +535,9 @@ body {
 .pied__lien:focus-visible::before,
 .pied__lien:focus-visible::after {
   opacity: 1;
-  transform: none;
+  /* `none` remettrait le crochet en haut de la boîte : seul le glissement
+     horizontal s'annule, le recentrage vertical reste. */
+  transform: translate(0, -50%);
 }
 
 .pied__lien:focus-visible {
@@ -536,7 +555,7 @@ body {
 
   .pied__lien::before,
   .pied__lien::after {
-    transform: none;
+    transform: translate(0, -50%);
   }
 }
 
