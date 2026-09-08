@@ -13,8 +13,7 @@
  * dans le paquet de rendu, où elle est lisible et vérifiable.
  */
 
-import { COUCHE, NB_COUCHES } from '../../../engine/src/contrat';
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN } from '../../../engine/src/reglages';
+import { COUCHE, HAUTEUR_ECRAN, LARGEUR_ECRAN, NB_COUCHES } from '@rafalotom/engine';
 
 /**
  * 2560×1440 = 320×180 × 8. Au-delà, l'agrandissement ne gagne plus rien et le

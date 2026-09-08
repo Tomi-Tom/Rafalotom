@@ -183,3 +183,14 @@ export {
  * ni licence.
  */
 export { largeurTexte, texte, texteCentre } from './police.js';
+
+// ─── Ce que le client lit pour savoir où il en est ──────────────────────────
+//
+// Quatre choses de plus que le contrat d'origine, toutes lues aujourd'hui en
+// contournant cette façade (`App.tsx` importe `entites.ts`, `impact.ts` et
+// `joueur.ts` directement). Le critère ne change pas : le client ne peut pas
+// savoir s'il a perdu, ni gérer sa propre secousse d'écran, ni lire la vie du
+// joueur, sans elles.
+export { GENRE, SCA } from './entites.js';
+export { cumulerTrauma, decroitreTrauma } from './impact.js';
+export { CHAMP, ETAT, entiteDe, lire } from './joueur.js';

@@ -32,7 +32,7 @@
  * les axes ne sort jamais, et le tir en diagonale est ce qui fait le jeu.
  */
 
-import { BIT } from '../../engine/src/contrat';
+import { BIT } from '@rafalotom/engine';
 
 /**
  * Vrai là où le doigt est le seul pointeur.

@@ -26,7 +26,7 @@
  * perdre le tir qui prévient qu'on est visé.
  */
 
-import { IDENTIFIANT } from '../../../engine/src/nom';
+import { IDENTIFIANT } from '@rafalotom/engine';
 
 /** Mode de transition vers une valeur d'enveloppe. */
 export type Rampe = 'set' | 'lin' | 'exp';

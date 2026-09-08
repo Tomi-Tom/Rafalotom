@@ -16,8 +16,7 @@
  * sait la fournir.
  */
 
-import { BIT } from '../../engine/src/contrat';
-import { IDENTIFIANT } from '../../engine/src/nom';
+import { BIT, IDENTIFIANT } from '@rafalotom/engine';
 
 /** Les huit actions, dans l'ordre où l'écran des touches les présente. */
 export const ACTIONS = [

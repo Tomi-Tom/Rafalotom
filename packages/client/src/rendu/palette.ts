@@ -20,8 +20,7 @@
  * nuances intermédiaires sont **calculées** depuis les douze.
  */
 
-import { paletteAmbiance } from '../../../engine/src/ambiance';
-import { NB_COULEURS, PALETTE as PALETTE_MOTEUR } from '../../../engine/src/palette';
+import { NB_COULEURS, PALETTE as PALETTE_MOTEUR, paletteAmbiance } from '@rafalotom/engine';
 
 /** Ce qu'un indice de couleur peut valoir : `couleur` est un octet au contrat. */
 const PLAGE_INDICE = 1 << 8;

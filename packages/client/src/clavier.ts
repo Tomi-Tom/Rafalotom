@@ -17,7 +17,7 @@
  * reconfiguration — qu'elle bouge la table, jamais le mécanisme.
  */
 
-import { BIT, FRONT } from '../../engine/src/contrat';
+import { BIT, FRONT } from '@rafalotom/engine';
 import type { Attribution } from './commandes';
 import { DEFAUT, tableDeTouches } from './commandes';
 import type { SourceAppoint } from './tactile';

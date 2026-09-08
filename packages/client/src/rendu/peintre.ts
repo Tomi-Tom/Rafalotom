@@ -16,10 +16,15 @@
 
 import { Container, Rectangle, Sprite, Texture, TextureSource, WebGLRenderer } from 'pixi.js';
 
-import type { ListeDessin, Peintre } from '../../../engine/src/contrat';
-import { COUCHE, FORME, NB_COUCHES } from '../../../engine/src/contrat';
-import { IDENTIFIANT } from '../../../engine/src/nom';
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN } from '../../../engine/src/reglages';
+import type { ListeDessin, Peintre } from '@rafalotom/engine';
+import {
+  COUCHE,
+  FORME,
+  HAUTEUR_ECRAN,
+  IDENTIFIANT,
+  LARGEUR_ECRAN,
+  NB_COUCHES,
+} from '@rafalotom/engine';
 
 import { calculerCadrage } from './echelle';
 import { PALETTE } from './palette';

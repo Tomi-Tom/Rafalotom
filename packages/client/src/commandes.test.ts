@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { BIT } from '../../engine/src/contrat';
+import { BIT } from '@rafalotom/engine';
 import type { Attribution } from './commandes';
 import {
   ACTIONS,

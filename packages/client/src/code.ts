@@ -30,7 +30,7 @@
  * du sixième caractère, et il est juste.
  */
 
-import { NB_NIVEAUX } from '../../engine/src';
+import { NB_NIVEAUX } from '@rafalotom/engine';
 
 /** Trente-deux symboles, sans `I`, `L`, `O` ni `U`. */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

@@ -7,9 +7,8 @@
  * qu'en rouvrant un éditeur.
  */
 
-import type { FileEvenements } from '../../../engine/src/contrat';
-import { EVENEMENT } from '../../../engine/src/contrat';
-import { LARGEUR_ECRAN } from '../../../engine/src/reglages';
+import type { FileEvenements } from '@rafalotom/engine';
+import { EVENEMENT, LARGEUR_ECRAN } from '@rafalotom/engine';
 
 import type { SpecSon } from './moteur';
 import { jouer } from './moteur';

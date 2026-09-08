@@ -14,7 +14,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { EVENEMENT } from '../../../engine/src/contrat';
+import { EVENEMENT } from '@rafalotom/engine';
 
 import { doitJouer, ECART_MINIMAL_MS, reinitialiserAntiRepetition } from './bruitages';
 

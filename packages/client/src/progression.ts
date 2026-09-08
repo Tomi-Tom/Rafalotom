@@ -25,10 +25,10 @@
 import {
   CATALOGUE_NIVEAUX,
   ETAT_NIVEAU,
+  IDENTIFIANT,
   NB_NIVEAUX,
   NIVEAUX_OUVERTS_DEMBLEE,
-} from '../../engine/src';
-import { IDENTIFIANT } from '../../engine/src/nom';
+} from '@rafalotom/engine';
 import { decoderCode, encoderCode } from './code';
 
 /**

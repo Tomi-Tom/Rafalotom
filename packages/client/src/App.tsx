@@ -58,11 +58,22 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ListeDessin, Partie, Partition, VueCarte } from '../../engine/src';
+import type { ListeDessin, Partie, Partition, VueCarte } from '@rafalotom/engine';
 import {
   ACTION_CARTE,
+  CHAMP,
+  cumulerTrauma,
   DIFFICULTE_DEFAUT,
+  decroitreTrauma,
+  entiteDe,
+  ETAT,
+  GENRE,
+  IDENTIFIANT,
+  lire,
   NB_ENTITES,
+  NOM_DU_JEU,
+  SAT_NEUTRE,
+  SCA,
   SUB,
   avancerCarte,
   camXPartie,
@@ -72,12 +83,7 @@ import {
   creerListeDessin,
   creerPartie,
   pas,
-} from '../../engine/src';
-import { SAT_NEUTRE } from '../../engine/src/ambiance';
-import { GENRE, SCA } from '../../engine/src/entites';
-import { cumulerTrauma, decroitreTrauma } from '../../engine/src/impact';
-import { CHAMP, ETAT, entiteDe, lire } from '../../engine/src/joueur';
-import { IDENTIFIANT, NOM_DU_JEU } from '../../engine/src/nom';
+} from '@rafalotom/engine';
 import { chargerNiveau, construireVue } from './ecrans';
 import { appliquerAmbiance } from './rendu/palette';
 import {

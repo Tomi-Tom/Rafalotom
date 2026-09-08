@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COULEUR, NB_COULEURS, PALETTE as PALETTE_MOTEUR } from '../../../engine/src/palette';
+import { COULEUR, NB_COULEURS, PALETTE as PALETTE_MOTEUR } from '@rafalotom/engine';
 
 import { assombrir, NB_NUANCES, PALETTE } from './palette';
 
