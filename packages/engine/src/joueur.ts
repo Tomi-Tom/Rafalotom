@@ -190,7 +190,7 @@ export const GRAVITE_DESCENTE = 2 * GRAVITE_MONTEE;
 export const V_SAUT = -18 * GRAVITE_MONTEE;
 
 /** `-760` : dix images de montée restantes, soit 42 % de la hauteur maximale. */
-export const V_SAUT_COUPE = -10 * GRAVITE_MONTEE;
+export const V_SAUT_COUPE = -15 * GRAVITE_MONTEE;
 
 /**
  * La fenêtre de flottement au sommet : sous **un demi**-pixel par image, la

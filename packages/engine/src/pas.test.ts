@@ -470,7 +470,16 @@ function rejouerChaos(nbPas: number, instantaneAu: number): {
  * joueur à chaque image, donc dans l'état, donc dans la somme : c'est le test
  * qui fait son travail, pas le test qui casse.
  */
-const SOMME_OR_10K = 0xa7e4e696;
+/*
+ * **Regelée le 08/09 (refonte, vague 1, tâche 2) : `0xa7e4e696` →
+ * `0xc0feea39`, P0 du rapport d'audit.** `V_SAUT_COUPE` bouge, et lui seul :
+ * `-10 × GRAVITE_MONTEE` (-760) → `-15 × GRAVITE_MONTEE` (-1140). Le saut
+ * tapoté le plus court culminait à 18,55 px, sous tous les blocs du jeu qui
+ * font 32 px ; il culmine désormais à 36,37 px. C'est une vitesse du
+ * personnage qui entre dans sa position à chaque image de montée coupée,
+ * donc dans l'état, donc dans la somme.
+ */
+const SOMME_OR_10K = 0xc0feea39;
 
 describe('la somme de contrôle sur 10 000 pas', () => {
   it('rend deux fois la même empreinte depuis la même graine', () => {

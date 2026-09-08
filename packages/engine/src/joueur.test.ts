@@ -107,8 +107,8 @@ describe('le réglage du saut', () => {
     // définition de la valeur, et c'est ce que fige ce test.
     expect(V_SAUT).toBe(-1368);
     expect(V_SAUT).toBe(-18 * GRAVITE_MONTEE);
-    expect(V_SAUT_COUPE).toBe(-760);
-    expect(V_SAUT_COUPE).toBe(-10 * GRAVITE_MONTEE);
+    expect(V_SAUT_COUPE).toBe(-1140);
+    expect(V_SAUT_COUPE).toBe(-15 * GRAVITE_MONTEE);
     expect(V_SAUT % GRAVITE_MONTEE === 0).toBe(true);
     expect(V_SAUT_COUPE % GRAVITE_MONTEE === 0).toBe(true);
   });
@@ -176,12 +176,13 @@ describe('la trajectoire du saut, mesurée sur la simulation discrète', () => {
     expect(r.imageApex).toBe(18);
   });
 
-  it('coupé à la deuxième image, culmine à 41 % et vole 21 images', () => {
+  it('coupé à la deuxième image, culmine et vole plus court que le saut tenu', () => {
     const r = voler(2);
-    expect(r.images).toBe(21);
-    expect(r.apex).toBe(4750);
-    // 4750 / 11666 = 40,7 %. La cible du rapport était « ≈ 40 % ».
-    expect(Math.round((r.apex * 100) / 11666)).toBe(41);
+    expect(r.images).toBe(29);
+    expect(r.apex).toBe(9310);
+    expect(r.apex >> 8).toBe(36);
+    // 9310 / 11666 = 79,8 % — l'écart tapoté/tenu passe de ×2,46 à ×1,25.
+    expect(Math.round((r.apex * 100) / 11666)).toBe(80);
   });
 
   // Réglage du 17/08 : 32 images de vol × 3 px/image. Le saut est plus court
