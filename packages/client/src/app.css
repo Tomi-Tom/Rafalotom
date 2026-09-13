@@ -13,20 +13,23 @@
 
 :root {
   color-scheme: dark;
-  /* Le noir du letterboxing. Il n'y a pas de second fond : les bandes autour du
-     canvas sont du décor qu'on refuse d'ajouter, parce qu'elles donneraient à
-     certains joueurs un champ de vision plus large, c'est-à-dire d'autres règles. */
-  --fond: #000;
-  --encre: #f4f4f4;
-  --encre-pale: #94b0c2;
-  --accent: #41a6f6;
+  /* La nuit de fonte du letterboxing — la même que `COULEUR.NUIT` au moteur,
+     pour que les bandes ne soient pas plus noires que l'image. Il n'y a pas de
+     second fond : les bandes autour du canvas sont du décor qu'on refuse
+     d'ajouter, parce qu'elles donneraient à certains joueurs un champ de vision
+     plus large, c'est-à-dire d'autres règles. */
+  --fond: #0b0a10;
+  --encre: #ece7d9;
+  --encre-pale: #8a7f7a;
+  --accent: #ff8a1e;
   --pile:
     ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   /* Les quatre variables que `@tombp/arcade` demande : le cadre est commun, la
-     couleur est celle du jeu. Aucune teinte nouvelle — les trois existantes. */
+     couleur est celle du jeu. Aucune teinte nouvelle — celles de « la coulée de
+     nuit », et l'accent est la coulée. */
   --arcade-encre: var(--encre);
   --arcade-fond: rgb(0 0 0 / 40%);
-  --arcade-trait: rgb(148 176 194 / 35%);
+  --arcade-trait: rgb(138 127 122 / 35%);
   --arcade-accent: var(--accent);
 }
 
@@ -201,8 +204,8 @@ body {
   width: 100%;
   min-height: 44px; /* loi n° 2 de docs/mobile.md — la cible tactile minimale */
   padding: 0.65rem 1rem;
-  border: 1px solid rgb(148 176 194 / 35%);
-  background: rgb(65 166 246 / 6%);
+  border: 1px solid rgb(138 127 122 / 35%);
+  background: rgb(255 138 30 / 6%);
   color: var(--encre);
   font: inherit;
   font-size: 0.8125rem;
@@ -220,7 +223,7 @@ body {
 .pause__choix:hover,
 .pause__choix:focus-visible {
   border-color: var(--accent);
-  background: rgb(65 166 246 / 18%);
+  background: rgb(255 138 30 / 18%);
   color: var(--accent);
 }
 
@@ -235,7 +238,7 @@ body {
 .pause__choix--sortie {
   display: flex;
   justify-content: center;
-  border-color: rgb(148 176 194 / 18%);
+  border-color: rgb(138 127 122 / 18%);
   border-radius: 0;
   background: none;
   color: var(--encre-pale);
@@ -295,7 +298,7 @@ body {
 
 .touches__touche {
   padding: 0.45rem 0.3rem;
-  border: 1px solid rgb(148 176 194 / 30%);
+  border: 1px solid rgb(138 127 122 / 30%);
   background: rgb(0 0 0 / 40%);
   color: var(--encre);
   font: inherit;
@@ -324,7 +327,7 @@ body {
    Sur une case seulement : deux cases qui clignotent, ce serait un bug. */
 .touches__touche.est-en-attente {
   border-color: var(--accent);
-  background: rgb(65 166 246 / 25%);
+  background: rgb(255 138 30 / 25%);
   color: var(--accent);
   animation: attente 900ms ease-in-out infinite;
 }
@@ -366,12 +369,12 @@ body {
 
 .reglage__curseur::-webkit-slider-runnable-track {
   height: 2px;
-  background: rgb(148 176 194 / 40%);
+  background: rgb(138 127 122 / 40%);
 }
 
 .reglage__curseur::-moz-range-track {
   height: 2px;
-  background: rgb(148 176 194 / 40%);
+  background: rgb(138 127 122 / 40%);
 }
 
 .reglage__curseur::-webkit-slider-thumb {
@@ -431,7 +434,7 @@ body {
   content: '';
   position: absolute;
   inset: 6px;
-  border: 2px solid rgb(148 176 194 / 45%);
+  border: 2px solid rgb(138 127 122 / 45%);
   border-radius: 50%;
   background: rgb(0 0 0 / 28%);
 }
@@ -501,7 +504,7 @@ body {
   font-size: 0.6875rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgb(148 176 194 / 45%);
+  color: rgb(138 127 122 / 45%);
   pointer-events: none;
 }
 
@@ -660,7 +663,7 @@ body {
   width: 96px;
   height: 96px;
   margin: -48px 0 0 -48px;
-  border: 2px solid rgb(65 166 246 / 40%);
+  border: 2px solid rgb(255 138 30 / 40%);
   border-radius: 50%;
   opacity: 0;
   transition: opacity 120ms linear;
@@ -677,7 +680,7 @@ body {
   margin: -21px 0 0 -21px;
   border: 2px solid var(--accent);
   border-radius: 50%;
-  background: rgb(65 166 246 / 20%);
+  background: rgb(255 138 30 / 20%);
 }
 
 /* ── Les boutons ── */
@@ -713,7 +716,7 @@ body {
   content: '';
   position: absolute;
   inset: 9px;
-  border: 2px solid rgb(148 176 194 / 45%);
+  border: 2px solid rgb(138 127 122 / 45%);
   border-radius: 50%;
   background: rgb(0 0 0 / 28%);
   transition:
@@ -731,16 +734,16 @@ body {
    déclenche pas de façon fiable une fois le `touchstart` neutralisé. */
 .tactile__bouton.est-enfonce::before {
   border-color: var(--encre);
-  background: rgb(244 244 244 / 30%);
+  background: rgb(236 231 217 / 30%);
 }
 
 /* Le pouce droit au repos tombe dans le coin : TIR y est, SAUT juste à côté,
    GREN au-dessus. Aucun des trois ne demande de lever la main. */
 .tactile__bouton--tir { right: 0; bottom: 0; width: 112px; height: 112px; }
-.tactile__bouton--tir::before { border-color: rgb(65 166 246 / 60%); }
+.tactile__bouton--tir::before { border-color: rgb(255 138 30 / 60%); }
 .tactile__bouton--tir.est-enfonce::before {
   border-color: var(--accent);
-  background: rgb(65 166 246 / 35%);
+  background: rgb(255 138 30 / 35%);
 }
 .tactile__bouton--saut { right: 106px; bottom: 4px; width: 104px; height: 104px; }
 .tactile__bouton--grenade { right: 8px; bottom: 106px; width: 78px; height: 78px; }

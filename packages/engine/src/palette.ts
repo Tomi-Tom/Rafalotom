@@ -64,18 +64,18 @@ export const NOMS_COULEUR: readonly string[] = [
  *   jeu obtenue gratuitement, et elle survit à l'écran saturé de projectiles.
  */
 const HEX: readonly string[] = [
-  '#0a0810', // 00 CONTOUR
-  '#141a2a', // 01 NUIT
-  '#232c42', // 02 ARDOISE
-  '#39435c', // 03 BASALTE
-  '#565f78', // 04 BRUME
+  '#050408', // 00 CONTOUR — plus sombre que la nuit elle-même
+  '#0b0a10', // 01 NUIT — la nuit de fonte : le fond, et la découpe
+  '#171320', // 02 ARDOISE — la scorie lointaine
+  '#2a2230', // 03 BASALTE — la scorie proche, celle que le concept nomme
+  '#463a4e', // 04 BRUME — la scorie la plus claire, la plus près de l'œil
   '#ece7d9', // 05 OS
   '#3fd0b4', // 06 JADE
   '#63aaa3', // 07 JADE_SOMBRE — remontée de L 25,8 à 58,0 ; voir ci-dessous
-  '#ff6f9a', // 08 ROSE
-  '#c37a93', // 09 GRENAT — remontée de L 18,4 à 57,5 ; voir ci-dessous
-  '#ffd23f', // 10 JAUNE
-  '#f2701a', // 11 ORANGE
+  '#ff3d5a', // 08 ROSE → la braise : tout ce qui peut tuer
+  '#c76678', // 09 GRENAT — braise à demi-chroma, remontée en valeur ; voir ci-dessous
+  '#ffd84a', // 10 JAUNE → l'étincelle
+  '#ff8a1e', // 11 ORANGE → la coulée
   '#ffffff', // 12 BLANC — le flash, et rien d'autre
 ];
 
@@ -141,15 +141,28 @@ export const TEINTE: Int32Array = new Int32Array(NB_COULEURS);
  * vue venir.
  *
  * Les deux sont remontées **en valeur seulement** : la teinte ne bouge pas d'un
- * degré (174° et 339°), et le chroma de chacune vaut exactement la moitié de
- * celui de sa couleur de corps — 49 contre 98 pour `JADE`, 48 contre 96 pour
- * `ROSE`. Le membre garde donc l'aspect d'une pièce « un cran plus loin », la
+ * degré, et le chroma de chacune vaut environ la moitié de celui de sa couleur
+ * de corps. Le membre garde donc l'aspect d'une pièce « un cran plus loin », la
  * profondeur feinte que `ecartF` fait déjà en géométrie, faite ici en couleur.
  *
  * Ce que ça produit, et c'est tout l'objet du changement : `min(L entité)` passe
- * de 18,4 à **57,5** contre `max(L décor)` à 37,3. Les vingt points d'écart
+ * de 18,4 à **47,97** contre `max(L décor)` à 25,05. Les vingt points d'écart
  * deviennent **structurels** — ils tiennent sur toutes les surfaces d'entité,
  * membres compris, au lieu des seules grandes surfaces.
+ *
+ * ─── CE QUE « LA COULÉE DE NUIT » A CHANGÉ, ET CE QU'ELLE N'A PAS TOUCHÉ ────
+ *
+ * L'identité (rapport, section D) renomme le monde : nuit de fonte `#0b0a10`,
+ * scorie `#2a2230`, coulée `#ff8a1e`, étincelle `#ffd84a`, braise `#ff3d5a`, et
+ * le jade conservé tel quel. Les quatre plans de décor descendent tous — la
+ * nuit est plus noire, la scorie plus violette que les bleus d'avant — et les
+ * deux couleurs d'adversaire deviennent franchement rouges au lieu de roses.
+ *
+ * `GRENAT` ne suit **pas** la proposition du plan (`#c93752`, L 39,89) : elle
+ * serait passée sous `ROSE` et n'aurait plus laissé que 14,8 points contre la
+ * scorie la plus claire, sous la barre des vingt que `fond.test.ts` tient. La
+ * règle du membre — même teinte (349°), demi-chroma, valeur remontée — l'emporte
+ * sur le hex proposé : `#c76678`, L 52,18, chroma 97 contre 194.
  */
 
 /** Aucun plan de décor au-dessus de 40 % : la bande claire est aux entités. */

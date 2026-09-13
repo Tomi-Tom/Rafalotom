@@ -449,9 +449,12 @@ describe('la palette', () => {
   });
 
   it('calcule sa luma depuis les hex, sans la recopier', () => {
-    // Trois valeurs de contrôle, à un centième près, reprises de la conception.
-    expect(LUMA[COULEUR.CONTOUR]!).toBe(373);
-    expect(LUMA[COULEUR.BRUME]!).toBe(3732);
+    // Trois valeurs de contrôle, à un centième près. Deux ont été recalculées
+    // sur « la coulée de nuit » — la nuit et la scorie sont plus sombres que
+    // les bleus d'avant — et le jade, conservé, n'a pas bougé d'un centième :
+    // c'est justement ce qui montre que la luma est calculée et non recopiée.
+    expect(LUMA[COULEUR.CONTOUR]!).toBe(186);
+    expect(LUMA[COULEUR.BRUME]!).toBe(2505);
     expect(LUMA[COULEUR.JADE]!).toBe(6331);
   });
 
@@ -479,12 +482,15 @@ describe('la palette', () => {
   });
 
   it('a une teinte par couleur, et le décor n’est pas saturé', () => {
-    // Les quatre plans sont des bleus désaturés qui montent en valeur avec la
-    // distance : un décor coloré est un décor qui vole la lecture.
+    // Les quatre plans sont désaturés et montent en valeur avec la distance :
+    // un décor coloré est un décor qui vole la lecture. Ce qui a changé avec
+    // « la coulée de nuit », c'est la **famille** de teinte — la scorie violette
+    // de la fonderie (250° à 280°) au lieu des bleus d'avant (223°) — et pas la
+    // règle : la bande reste étroite, trente degrés pour les quatre plans.
     for (const c of [COULEUR.NUIT, COULEUR.ARDOISE, COULEUR.BASALTE, COULEUR.BRUME]) {
       const t = TEINTE[c]!;
-      expect(t).toBeGreaterThanOrEqual(180);
-      expect(t).toBeLessThanOrEqual(260);
+      expect(t).toBeGreaterThanOrEqual(240);
+      expect(t).toBeLessThanOrEqual(290);
     }
     expect(TEINTE[COULEUR.JADE]!).toBe(168);
   });

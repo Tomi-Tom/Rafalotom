@@ -161,13 +161,16 @@ describe('l\'ancrage — les vingt-huit hex de la spécification', () => {
     // test le dit. C'est le seul garde-fou contre une dérive silencieuse de
     // l'aspect du jeu.
     const attendu: Record<string, readonly string[]> = {
-      NUIT_FROIDE: ['#141a2a', '#232c42', '#39435c', '#565f78'],
-      AUBE: ['#0c211c', '#18352f', '#2d4d47', '#496a63'],
-      MIDI_BLANC: ['#181a1f', '#292c32', '#3f434a', '#5c5f66'],
-      CREPUSCULE: ['#0d230e', '#1c371c', '#305031', '#4c6c4e'],
-      ORAGE: ['#1f1622', '#342538', '#4c3b51', '#68586c'],
-      SOUTERRAIN: ['#21190c', '#372a1a', '#4f412e', '#6a5e4a'],
-      GLACE: ['#1d152c', '#302545', '#483b60', '#65577b'],
+      // Réancré le 13/09 sur « la coulée de nuit » : les quatre plans partent
+      // désormais de la nuit de fonte et de la scorie, pas des quatre bleus.
+      // Les rotations et les saturations, elles, n'ont pas bougé d'un degré.
+      NUIT_FROIDE: ['#0b0a10', '#171320', '#2a2230', '#463a4e'],
+      AUBE: ['#060d0c', '#0f181a', '#20282c', '#384249'],
+      MIDI_BLANC: ['#0b0b0c', '#161519', '#272529', '#413e44'],
+      CREPUSCULE: ['#060e09', '#0c1b13', '#1b2c25', '#314740'],
+      ORAGE: ['#0d0a0c', '#1b1318', '#2c2327', '#493b41'],
+      SOUTERRAIN: ['#0b0c06', '#16170d', '#24291c', '#3c4532'],
+      GLACE: ['#0d090f', '#1c111d', '#2f202c', '#4d3749'],
     };
     for (let a = 0; a < NB_AMBIANCES; a += 1) {
       const p = paletteDe(a);
