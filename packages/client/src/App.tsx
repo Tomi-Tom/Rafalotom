@@ -690,9 +690,14 @@ export function App(): ReactElement {
       */}
       <div className="tactile-hote" ref={hoteTactile} />
       {!son && !portrait && issue === 'aucune' && (
-        <button type="button" className="voile" onClick={activerSon}>
-          <span className="voile__titre">{NOM_DU_JEU}</span>
-          <span className="voile__ligne">
+        <button type="button" className="voile voile--accueil" onClick={activerSon}>
+          {/*
+            Pas de titre ici : le moteur peint déjà le nom du jeu en en-tête de
+            la carte, juste au-dessus. Écrit aux deux endroits, il apparaissait
+            deux fois à quarante pixels — le même défaut que celui que la carte
+            vient de perdre sur les titres de niveau.
+          */}
+          <span className="voile__ligne voile__ligne--appel">
             {auDoigt ? 'Touchez l’écran pour activer le son' : 'Cliquez pour activer le son'}
           </span>
           <span className="voile__ligne voile__ligne--pale">

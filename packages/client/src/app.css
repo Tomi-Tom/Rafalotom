@@ -103,6 +103,40 @@ body {
   cursor: pointer;
 }
 
+/*
+ * Le voile d'accueil se range dans la bande vide de la carte.
+ *
+ * Centré, son texte tombait au milieu de l'écran — c'est-à-dire au milieu de
+ * l'itinéraire, sur les libellés des nœuds : « LES CUVES » traversé par
+ * « ←↓↑→ courir et viser ». Deux textes de deux calques différents qui se
+ * croisent, et on ne lit plus ni l'un ni l'autre.
+ *
+ * La carte laisse **une** bande libre, entre l'en-tête (lignes 8 à 18 des 180
+ * du canevas) et le plus haut des nœuds (ligne 76) : les lignes 22 à 70, soit
+ * 12 % à 39 % de la hauteur de l'image. Le calcul ci-dessous y pose le voile,
+ * et il le fait dans le repère du **canevas** et non de la fenêtre : le canevas
+ * est en boîte aux lettres, donc sa hauteur vaut `min(100vh, 100vw × 9/16)` et
+ * son haut est à la moitié de ce qui reste. Un pourcentage de la fenêtre se
+ * décalerait à chaque changement de proportion, ce qui est exactement le défaut
+ * qu'on corrige.
+ *
+ * Le 0,17 est le seul nombre à retoucher si l'en-tête ou les nœuds bougent :
+ * c'est la ligne du canevas où le texte commence, en fraction.
+ */
+.voile--accueil {
+  --canevas: min(100vh, calc(100vw * 9 / 16));
+  justify-content: flex-start;
+  padding-top: calc((100vh - var(--canevas)) / 2 + var(--canevas) * 0.17);
+}
+
+/* L'appel à cliquer porte seul, maintenant que le titre n'est plus là. */
+.voile__ligne--appel {
+  font-size: clamp(0.875rem, 3vw, 1.25rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
 .voile--portrait {
   background: var(--fond);
   cursor: default;

@@ -23,6 +23,7 @@
     "check": "npm run typecheck && npm run check:purete && npm run check:transcendantes && npm run check:reglages && npm run check:nom && npm run check:credits && npm run test && npm run build && npm run check:poids"
   },
   "devDependencies": {
+    "playwright": "^1.63.0",
     "typescript": "^5.7.3"
   },
   "engines": {
