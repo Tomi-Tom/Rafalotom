@@ -342,3 +342,100 @@ describe('l’aide au bas de la carte', () => {
     expect(contientTexte(liste, 'GLISSER DEPLACER')).toBe(true);
   });
 });
+
+describe('le panneau et les nœuds à venir (P3)', () => {
+  /**
+   * Combien de fois un libellé est **écrit** dans la liste.
+   *
+   * Même principe que `contientTexte` : la police n'émet que des quads, donc on
+   * rend le mot à part et on cherche ses quads dans la liste à une translation
+   * près. Ce qu'on compte ici, ce sont les translations distinctes qui le
+   * portent en entier — c'est-à-dire les endroits où l'œil lit le mot.
+   */
+  const compterOccurrencesTexte = (
+    l: ReturnType<typeof creerListeDessin>,
+    s: string,
+  ): number => {
+    const attendu = creerListeDessin();
+    texte(attendu, 0, 0, s, 0, 1);
+    const present = (x: number, y: number, w: number, h: number): boolean => {
+      for (let i = 0; i < l.nb; i += 1) {
+        if (l.x[i] === x && l.y[i] === y && l.largeur[i] === w && l.hauteur[i] === h) return true;
+      }
+      return false;
+    };
+    const vus = new Set<string>(); // check-purete: comptage de positions dans un test, hors simulation
+    for (let i = 0; i < l.nb; i += 1) {
+      const dx = l.x[i]! - attendu.x[0]!;
+      const dy = l.y[i]! - attendu.y[0]!;
+      if (vus.has(`${dx},${dy}`)) continue;
+      let tout = true;
+      for (let k = 0; k < attendu.nb && tout; k += 1) {
+        tout = present(
+          attendu.x[k]! + dx,
+          attendu.y[k]! + dy,
+          attendu.largeur[k]!,
+          attendu.hauteur[k]!,
+        );
+      }
+      if (tout) vus.add(`${dx},${dy}`);
+    }
+    return vus.size;
+  };
+
+  /**
+   * Vrai si la boîte d'un nœud porte les quatre arêtes d'un `contour()`.
+   *
+   * On cherche les quatre quads exacts plutôt que « au moins un quad par là » :
+   * l'itinéraire passe sur la boîte et en dépose déjà, donc un comptage large
+   * répondrait oui avant même qu'on ait rien fait.
+   */
+  const aUnContour = (l: ReturnType<typeof creerListeDessin>, noeud: number): boolean => {
+    const x = NOEUD_X[noeud]! - (COTE_NOEUD >> 1);
+    const y = NOEUD_Y[noeud]!;
+    const c = COTE_NOEUD;
+    const aretes = [
+      [x, y, c, 1],
+      [x, y + c - 1, c, 1],
+      [x, y + 1, 1, c - 2],
+      [x + c - 1, y + 1, 1, c - 2],
+    ];
+    return aretes.every(([ax, ay, aw, ah]) => {
+      for (let i = 0; i < l.nb; i += 1) {
+        if (l.x[i] === ax && l.y[i] === ay && l.largeur[i] === aw && l.hauteur[i] === ah) {
+          return true;
+        }
+      }
+      return false;
+    });
+  };
+
+  it('le titre du niveau sélectionné n’apparaît qu’une fois (P3)', () => {
+    const e = creerEtatCarte(0);
+    construireCarte(liste, VUE_PLEINE, e, false);
+    // « AVANT POSTE » était écrit sous son nœud **et** dans le panneau, sept
+    // pixels plus bas : deux lignes de cinq pixels séparées par deux.
+    expect(compterOccurrencesTexte(liste, 'AVANT POSTE')).toBe(1);
+  });
+
+  it('les cinq autres titres restent sous leur nœud (P3)', () => {
+    const e = creerEtatCarte(0);
+    construireCarte(liste, VUE_PLEINE, e, false);
+    // Cacher le nom du niveau suivant ne crée pas du mystère, seulement de
+    // l'ignorance : seul le doublon disparaît, pas l'information.
+    expect(compterOccurrencesTexte(liste, 'LA COULEE')).toBe(1);
+    expect(compterOccurrencesTexte(liste, 'LE PUITS')).toBe(1);
+  });
+
+  it('un nœud « à venir » se distingue d’un trou dans le tracé (P3)', () => {
+    const e = creerEtatCarte(0);
+    construireCarte(liste, VUE_NEUVE, e, false);
+    // Le quatrième nœud (LES CUVES, à venir) : une plaque, sa barre de verrou
+    // **et** un contour. Sans contour, l'aplat de scorie sur la nuit se lit
+    // comme un trou dans l'itinéraire plutôt que comme une porte fermée.
+    expect(aUnContour(liste, 3)).toBe(true);
+    // Les trois ouverts en ont un depuis toujours : c'est le fermé qui n'en
+    // avait pas, et c'est tout l'objet du défaut.
+    expect(aUnContour(liste, 0)).toBe(true);
+  });
+});

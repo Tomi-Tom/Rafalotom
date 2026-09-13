@@ -349,8 +349,17 @@ function itineraire(l: ListeDessin, vue: VueCarte): void {
  * **Pas de cadenas.** Un cadenas de huit pixels de haut n'est pas lisible et
  * coûte huit quadrilatères ; une barre en travers dit la même chose en un, et
  * elle se lit à la taille où elle est dessinée.
+ *
+ * ─── Le titre du nœud sélectionné ne s'écrit pas ici ────────────────────────
+ *
+ * Il est déjà dans le panneau du bas, en jaune, suivi de son état. Écrit aux
+ * deux endroits, « AVANT POSTE » apparaissait deux fois à sept pixels — deux
+ * lignes de cinq pixels séparées par deux —, ce qui ne se lit pas comme une
+ * insistance mais comme un défaut d'affichage. Les cinq autres gardent le leur :
+ * cacher le nom du niveau voisin ne crée pas du mystère, seulement de
+ * l'ignorance, et c'est le curseur clignotant qui dit lequel est choisi.
  */
-function noeuds(l: ListeDessin, vue: VueCarte): void {
+function noeuds(l: ListeDessin, vue: VueCarte, selection: number): void {
   for (let i = 0; i < NB_NOEUDS; i += 1) {
     const f = vue.niveaux[i];
     const etat = f?.etat ?? ETAT_NIVEAU.A_VENIR;
@@ -375,9 +384,16 @@ function noeuds(l: ListeDessin, vue: VueCarte): void {
       // La barre du verrou : centrée, 8×2, dans la teinte du décor. Elle dit
       // « fermé » sans jamais ressembler à une cible.
       emettreQuad(l, x + 4, y + 7, 8, EPAISSEUR_ROUTE, COULEUR.ARDOISE);
+      // Et son contour, en brume — la plus claire des trois scories. Sans lui,
+      // un aplat de scorie posé sur la nuit se lit comme un **trou** dans
+      // l'itinéraire et non comme une porte fermée : le chemin semble s'arrêter
+      // là. La brume plutôt que l'os (ouvert) ou le jade (terminé) : trois
+      // éclats de contour, trois états, et aucun des trois ne se confond avec
+      // le jaune clignotant du curseur.
+      contour(l, x, y, COTE_NOEUD, COULEUR.BRUME);
     }
 
-    if (f !== undefined) {
+    if (f !== undefined && i !== selection) {
       // Un titre verrouillé reste lisible mais s'efface : cacher le nom du
       // niveau suivant ne crée pas du mystère, seulement de l'ignorance.
       const c = estOuvert(etat) ? COULEUR.OS : COULEUR.BASALTE;
@@ -411,7 +427,7 @@ export function construireCarte(
 
   l.debutCouche[COUCHE.decor] = l.nb;
   itineraire(l, vue);
-  noeuds(l, vue);
+  noeuds(l, vue, e.selection);
 
   l.debutCouche[COUCHE.ramassables] = l.nb;
   l.debutCouche[COUCHE.ennemis] = l.nb;
