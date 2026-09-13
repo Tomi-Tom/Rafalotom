@@ -58,6 +58,8 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { LienArcade } from '@tombp/arcade';
+
 import type { ListeDessin, Partie, Partition, VueCarte } from '@rafalotom/engine';
 import {
   ACTION_CARTE,
@@ -133,6 +135,9 @@ const camFinDe = (p: Partition): number => p.mesures.find((m) => m.fin === true)
  * Tom décrit soit la partie qu'on peut rejouer.
  */
 const GRAINE = 1;
+
+/** Le numéro de série du jeu dans la collection : le fil du cadre commun. */
+export const ID_ARCADE = 'TBP-009';
 
 // ─── L'issue d'une partie ───────────────────────────────────────────────────
 
@@ -747,13 +752,9 @@ export function App(): ReactElement {
         serait inaccessible tant qu'on n'a pas cliqué ailleurs.
       */}
       <footer className="pied">
-        <a
-          className="pied__lien"
-          href="https://arcade.tombp.fr"
-          title="Retour au hub des mini-jeux"
-        >
-          Arcade
-        </a>
+        {/* Le lien de retour du cadre commun : il rouvre le rack sur la cartouche
+            du jeu, et c'est le même dans les onze jeux. */}
+        <LienArcade id={ID_ARCADE} />
         <span className="pied__signature">
           fait par{' '}
           {/* Nouvel onglet : la partie n'a ni sauvegarde ni reprise, quitter la

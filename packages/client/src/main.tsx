@@ -14,6 +14,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+// Le cadre commun d'abord, la feuille du jeu ensuite : c'est elle qui redéfinit
+// les quatre variables `--arcade-*` et qui a le dernier mot.
+import '@tombp/arcade/arcade.css';
 import './app.css';
 
 const racine = document.getElementById('racine');

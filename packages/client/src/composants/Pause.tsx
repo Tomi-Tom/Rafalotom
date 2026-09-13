@@ -22,6 +22,8 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { LienArcade } from '@tombp/arcade';
+
 import type { Action, Attribution, Emplacement } from '../commandes';
 import {
   ACTIONS,
@@ -61,8 +63,8 @@ export interface ProprietesPause {
   readonly surVolumeBruitages: (v: number) => void;
 }
 
-/** Le hub. Même adresse que le pied de page : une seule sortie, deux portes. */
-const HUB = 'https://arcade.tombp.fr';
+/** Le numéro de série du jeu : le lien de sortie rouvre le rack sur sa cartouche. */
+const ID_ARCADE = 'TBP-009';
 
 /** Le curseur bouge par pas de 5 % : plus fin ne s'entend pas, plus gros saute. */
 const PAS_VOLUME = 0.05;
@@ -185,10 +187,10 @@ export function Pause(props: ProprietesPause): ReactElement {
               </button>
             )}
             {/* Quitter est un vrai lien, pas un bouton : on veut le clic milieu,
-                le menu contextuel et l'adresse en bas de l'écran au survol. */}
-            <a className="pause__choix pause__choix--sortie" href={HUB}>
-              Quitter vers le hub
-            </a>
+                le menu contextuel et l'adresse en bas de l'écran au survol. C'est
+                celui du cadre commun — même losange, même mot, même cartouche
+                à l'arrivée — et le paquet ne lui donne pas d'autre libellé. */}
+            <LienArcade id={ID_ARCADE} className="pause__choix pause__choix--sortie" />
             <p className="pause__pied">
               {props.auDoigt ? 'Le bouton ⏸ referme ce menu' : 'Échap referme ce menu'}
             </p>

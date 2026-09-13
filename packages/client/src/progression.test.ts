@@ -11,7 +11,7 @@
  * d'environnement DOM en test, et il n'a besoin que de trois méthodes.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LONGUEUR_CODE, decoderCode, encoderCode } from './code';
 import { CLEF } from './progression';
@@ -46,6 +46,16 @@ async function charger(stockage: Storage | null) {
 const DIFFICULTE = 3;
 
 beforeEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/*
+ * Et surtout **après** : le socle de test de la collection vide `localStorage`
+ * dans son propre `beforeEach`, qui passe avant celui-ci. Un `window` doublé
+ * laissé en place par le cas précédent le ferait tomber sur une erreur qui ne
+ * parle pas du défaut réel.
+ */
+afterEach(() => {
   vi.unstubAllGlobals();
 });
 

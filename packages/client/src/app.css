@@ -22,6 +22,12 @@
   --accent: #41a6f6;
   --pile:
     ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  /* Les quatre variables que `@tombp/arcade` demande : le cadre est commun, la
+     couleur est celle du jeu. Aucune teinte nouvelle — les trois existantes. */
+  --arcade-encre: var(--encre);
+  --arcade-fond: rgb(0 0 0 / 40%);
+  --arcade-trait: rgb(148 176 194 / 35%);
+  --arcade-accent: var(--accent);
 }
 
 * {
@@ -201,9 +207,14 @@ body {
   outline-offset: 2px;
 }
 
-/* Quitter perd la partie en cours : il reste discret jusqu'à ce qu'on le vise. */
+/* Quitter perd la partie en cours : il reste discret jusqu'à ce qu'on le vise.
+   C'est le `<LienArcade>` du cadre commun, rangé dans la colonne du menu : il
+   garde son losange et son mot, et prend la boîte des autres choix. */
 .pause__choix--sortie {
+  display: flex;
+  justify-content: center;
   border-color: rgb(148 176 194 / 18%);
+  border-radius: 0;
   background: none;
   color: var(--encre-pale);
 }
@@ -470,6 +481,12 @@ body {
   text-transform: uppercase;
   color: rgb(148 176 194 / 45%);
   pointer-events: none;
+}
+
+/* Le lien de retour du cadre commun : la barre est transparente aux clics, le
+   lien doit les reprendre — sinon la seule sortie du jeu ne répondrait plus. */
+.pied .arcade-lien {
+  pointer-events: auto;
 }
 
 /*

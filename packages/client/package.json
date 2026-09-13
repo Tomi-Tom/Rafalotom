@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@rafalotom/engine": "*",
+    "@tombp/arcade": "file:../../vendor/tombp-arcade-0.1.0.tgz",
     "pixi.js": "^8.6.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.1",
     "@types/node": "^26.5.0",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
