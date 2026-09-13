@@ -5,8 +5,11 @@
  * pas, et ce qu'on vérifie ici n'est pas le canvas — c'est le cadre DOM posé
  * autour : le lien de retour à l'arcade, le volume partagé, la transition.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+
+import { IDENTIFIANT } from '@rafalotom/engine';
 
 import { App } from './App';
 
@@ -24,5 +27,24 @@ describe('App — le lien vers l’arcade (P1 : neuf implémentations différent
     render(<App />);
     const lien = screen.getByRole('link', { name: /arcade/i });
     expect(lien).toHaveAttribute('href', expect.stringContaining('TBP-009'));
+  });
+});
+
+describe('App — le volume partagé (T16)', () => {
+  it('le curseur du menu pause écrit `tombp.volume`, et aucune clé propre au jeu', async () => {
+    const utilisateur = userEvent.setup();
+    render(<App />);
+    // Échap ouvre le menu : c'est la seule porte au clavier, et jsdom n'a pas
+    // de pointeur grossier, donc le bouton ⏸ n'existe pas ici.
+    fireEvent.keyDown(window, { code: 'Escape' });
+    await utilisateur.click(screen.getByRole('button', { name: 'Son' }));
+
+    // Un seul curseur : le cadre commun ne connaît qu'un volume.
+    const curseur = screen.getByRole('slider');
+    fireEvent.change(curseur, { target: { value: '0.5' } });
+
+    expect(localStorage.getItem('tombp.volume')).toBe('0.500');
+    expect(localStorage.getItem(`${IDENTIFIANT}.volume.musique`)).toBeNull();
+    expect(localStorage.getItem(`${IDENTIFIANT}.volume.bruitages`)).toBeNull();
   });
 });

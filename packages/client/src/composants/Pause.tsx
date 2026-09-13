@@ -57,10 +57,9 @@ export interface ProprietesPause {
    * qu'une option absente.
    */
   readonly surCarte?: (() => void) | undefined;
-  readonly volumeMusique: number;
-  readonly volumeBruitages: number;
-  readonly surVolumeMusique: (v: number) => void;
-  readonly surVolumeBruitages: (v: number) => void;
+  /** Le volume partagé de la collection, entre 0 et 1. Zéro veut dire coupé. */
+  readonly volume: number;
+  readonly surVolume: (v: number) => void;
 }
 
 /** Le numéro de série du jeu : le lien de sortie rouvre le rack sur sa cartouche. */
@@ -257,35 +256,32 @@ export function Pause(props: ProprietesPause): ReactElement {
         {panneau === 'son' && (
           <>
             <h2 className="pause__titre">Son</h2>
+            {/*
+              Un curseur, pas deux. Le jeu en portait deux — musique et bruitages
+              — sous ses propres clés ; le cadre commun n'en connaît qu'un, le
+              même pour les onze jeux et pour le hub. L'équilibre entre la piste
+              et les tirs reste, mais en dur dans `audio/moteur.ts` : c'est un
+              mixage, pas une question qu'on repose onze fois.
+            */}
             <label className="reglage">
-              <span className="reglage__nom">Musique</span>
+              <span className="reglage__nom">Volume</span>
               <input
                 className="reglage__curseur"
                 type="range"
                 min={0}
                 max={1}
                 step={PAS_VOLUME}
-                value={props.volumeMusique}
-                onChange={(e) => props.surVolumeMusique(Number(e.target.value))}
+                value={props.volume}
+                onChange={(e) => props.surVolume(Number(e.target.value))}
               />
-              <span className="reglage__valeur">{Math.round(props.volumeMusique * 100)} %</span>
-            </label>
-            <label className="reglage">
-              <span className="reglage__nom">Bruitages</span>
-              <input
-                className="reglage__curseur"
-                type="range"
-                min={0}
-                max={1}
-                step={PAS_VOLUME}
-                value={props.volumeBruitages}
-                onChange={(e) => props.surVolumeBruitages(Number(e.target.value))}
-              />
-              <span className="reglage__valeur">{Math.round(props.volumeBruitages * 100)} %</span>
+              <span className="reglage__valeur">
+                {props.volume <= 0 ? 'Coupé' : `${Math.round(props.volume * 100)} %`}
+              </span>
             </label>
             <p className="pause__pied">
-              Le son continue de jouer derrière ce menu : sans quoi on pousserait
-              un curseur sans rien entendre bouger.
+              Ce réglage vaut pour toute l’arcade. Le son continue de jouer
+              derrière ce menu : sans quoi on pousserait un curseur sans rien
+              entendre bouger.
             </p>
             <button ref={premier} type="button" className="pause__choix" onClick={retour}>
               Retour

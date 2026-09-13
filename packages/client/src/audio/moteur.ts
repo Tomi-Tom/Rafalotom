@@ -1,5 +1,5 @@
 /**
- * Le moteur audio : contexte, deux bus, interprète de couches.
+ * Le moteur audio : deux bus posés sur le contexte partagé de la collection.
  *
  * Les **bruitages** du jeu sont synthétisés à la volée par Web Audio — zéro
  * fichier, zéro `decodeAudioData`. Les sons eux-mêmes sont des données, dans
@@ -16,17 +16,30 @@
  * ─── Deux bus, et pourquoi ils ne se rejoignent qu'à la sortie ───────────────
  *
  *   bruitages → panoramique → gainBruitages → compresseur ─┐
- *   musique   →                gainMusique   ──────────────┴→ gainVeille → sortie
+ *   musique   →                gainMusique   ──────────────┴→ gainVeille → bus()
  *
  * Le compresseur est ce qui empêche l'écrêtage quand quatre explosions se
  * superposent. La musique ne le traverse **pas** : c'est un fichier déjà
  * masterisé, et le lui coller dessus ne « produirait » rien — ça la ferait
- * pomper au rythme des tirs. Deux volumes séparés, aussi, parce que ce sont deux
- * décisions différentes : on baisse une musique dont on se lasse sans vouloir
- * perdre le tir qui prévient qu'on est visé.
+ * pomper au rythme des tirs.
+ *
+ * ─── Le contexte et le volume appartiennent au cadre commun ──────────────────
+ *
+ * Le jeu n'ouvre plus son `AudioContext` : il prend celui de `@tombp/arcade`.
+ * Un onglet n'a droit qu'à un petit nombre de contextes, et les quatre
+ * bruitages du cadre (`clic`, `claque`, `cloche`, `verdict`) vivent déjà dans
+ * celui-là. La sortie des deux bus est donc `bus()`, le nœud que le paquet
+ * pilote depuis `localStorage:tombp.volume` — un volume pour les onze jeux et
+ * pour le hub.
+ *
+ * Ce qui disparaît avec lui : les deux curseurs du jeu, et les deux clés
+ * `rafalotom.volume.*`. L'équilibre musique / bruitages n'était pas la même
+ * question que « est-ce que ça a le droit de faire du bruit ? » ; il reste,
+ * mais comme un **mixage**, en dur ci-dessous, et non comme un réglage qu'il
+ * faudrait repousser onze fois.
  */
 
-import { IDENTIFIANT } from '@rafalotom/engine';
+import { bus, deverrouiller as deverrouillerArcade } from '@tombp/arcade';
 
 /** Mode de transition vers une valeur d'enveloppe. */
 export type Rampe = 'set' | 'lin' | 'exp';
@@ -87,43 +100,35 @@ let voix = 0;
  */
 const VOIX_MAX = 24; // check-reglages: un nombre de voix Web Audio, sans rapport avec la hauteur du personnage
 
-// ─── Les deux volumes, et leur mémoire ──────────────────────────────────────
-
-/** Les bruitages portent l'information de jeu : ils partent haut. */
-export const VOLUME_BRUITAGES_DEFAUT = 0.7;
-/**
- * La musique part **plus bas** que les bruitages, et c'est le point qui compte :
- * on vient jouer, pas écouter. Une musique qui couvre le tir d'un ennemi hors
- * champ ne fait pas qu'agacer, elle fait perdre.
- */
-export const VOLUME_MUSIQUE_DEFAUT = 0.45;
-
-const CLEF_BRUITAGES = `${IDENTIFIANT}.volume.bruitages`;
-const CLEF_MUSIQUE = `${IDENTIFIANT}.volume.musique`;
+// ─── Le mixage, sous le volume partagé ──────────────────────────────────────
 
 /**
- * Tout accès au stockage passe par un `try` : Safari en navigation privée lève
- * sur `setItem`, et un jeu qui refuse de démarrer parce qu'un réglage de confort
- * n'a pas pu s'écrire serait un très mauvais échange.
+ * L'équilibre des deux bus, en dur, et la seule chose que le jeu décide encore
+ * du son : le volume, lui, est celui de la collection.
+ *
+ * Les valeurs reprennent **exactement** le rapport des deux anciens curseurs à
+ * leur position d'usine — bruitages 0,70, musique 0,45, passés par la courbe
+ * ci-dessous, soit des gains de 0,586 et 0,302. Le rapport 0,52 est conservé au
+ * millième ; ce qui change est qu'un seul curseur les monte et les descend
+ * ensemble. La raison d'origine tient toujours : on vient jouer, pas écouter, et
+ * une musique qui couvre le tir d'un ennemi hors champ fait perdre.
  */
-function lireVolume(clef: string, defaut: number): number {
-  try {
-    const brut = globalThis.localStorage?.getItem(clef);
-    if (brut === null || brut === undefined) return defaut;
-    const v = Number.parseFloat(brut);
-    return Number.isFinite(v) ? borner(v) : defaut;
-  } catch {
-    return defaut;
-  }
-}
+const MIX_BRUITAGES = 1;
+const MIX_MUSIQUE = 0.64;
 
-function ecrireVolume(clef: string, v: number): void {
-  try {
-    globalThis.localStorage?.setItem(clef, v.toFixed(3));
-  } catch {
-    /* tant pis : le réglage vaudra pour la session */
-  }
-}
+/**
+ * Le rattrapage du plafond du bus partagé.
+ *
+ * `bus()` sort à `0,32 × volume` : un plafond taillé pour les quatre bips du
+ * cadre, pas pour un mixage de jeu entier. Sans rattrapage, Rafalotom à fond
+ * serait trois fois plus bas qu'avant. On rend donc au jeu sa pleine échelle
+ * — `1 / 0,32` — et le volume partagé reprend la main par-dessus.
+ *
+ * **La constante 0,32 est privée au paquet** : elle est recopiée ici, donc elle
+ * peut dériver. À remplacer par un export du jour où `@tombp/arcade` en
+ * publiera un.
+ */
+const RATTRAPAGE_BUS = 1 / 0.32; // check-reglages: un gain audio, sans rapport avec une distance
 
 /** Un `NaN` qui traverse jusqu'à un `AudioParam` rend la chaîne muette pour de bon. */
 function borner(v: number): number {
@@ -135,42 +140,12 @@ function borner(v: number): number {
  * amplitude : un curseur linéaire donne l'impression que tout se joue entre 0 et
  * 20 %. L'exposant 1,5 étale le réglage utile sur toute la course sans écraser
  * le bas comme le ferait un carré.
+ *
+ * Elle ne sert plus qu'au mixage : le curseur, lui, appartient au paquet, qui
+ * applique son volume linéairement.
  */
 export function gainDepuisVolume(v: number): number {
   return Math.pow(borner(v), 1.5);
-}
-
-let volBruitages = lireVolume(CLEF_BRUITAGES, VOLUME_BRUITAGES_DEFAUT);
-let volMusique = lireVolume(CLEF_MUSIQUE, VOLUME_MUSIQUE_DEFAUT);
-
-export function volumeBruitages(): number {
-  return volBruitages;
-}
-
-export function volumeMusique(): number {
-  return volMusique;
-}
-
-/**
- * La rampe de 30 ms n'est pas de la coquetterie : un saut de gain sur un signal
- * en cours produit un clic parfaitement audible.
- */
-const LISSAGE = 0.03;
-
-export function reglerVolumeBruitages(v: number): void {
-  volBruitages = borner(v);
-  ecrireVolume(CLEF_BRUITAGES, volBruitages);
-  if (ctx && gainBruitages) {
-    gainBruitages.gain.setTargetAtTime(gainDepuisVolume(volBruitages), ctx.currentTime, LISSAGE);
-  }
-}
-
-export function reglerVolumeMusique(v: number): void {
-  volMusique = borner(v);
-  ecrireVolume(CLEF_MUSIQUE, volMusique);
-  if (ctx && gainMusiqueNoeud) {
-    gainMusiqueNoeud.gain.setTargetAtTime(gainDepuisVolume(volMusique), ctx.currentTime, LISSAGE);
-  }
 }
 
 // ─── La chaîne ──────────────────────────────────────────────────────────────
@@ -178,10 +153,13 @@ export function reglerVolumeMusique(v: number): void {
 function construireChaine(c: AudioContext): void {
   gainVeille = c.createGain();
   gainVeille.gain.value = 1;
-  gainVeille.connect(c.destination);
+  // `bus()` plutôt que `c.destination` : c'est ce nœud-là que le volume partagé
+  // pilote. Le repli sur la destination n'arrive que si le paquet n'a pas encore
+  // ouvert son contexte — auquel cas on n'a pas de bus, mais on a du son.
+  gainVeille.connect(bus() ?? c.destination);
 
   gainBruitages = c.createGain();
-  gainBruitages.gain.value = gainDepuisVolume(volBruitages);
+  gainBruitages.gain.value = gainDepuisVolume(MIX_BRUITAGES) * RATTRAPAGE_BUS;
   // Le compresseur est ce qui empêche l'écrêtage quand quatre explosions se
   // superposent. Ses réglages par défaut suffisent ; on n'y touche pas.
   const compresseur = c.createDynamicsCompressor();
@@ -189,7 +167,7 @@ function construireChaine(c: AudioContext): void {
   compresseur.connect(gainVeille);
 
   gainMusiqueNoeud = c.createGain();
-  gainMusiqueNoeud.gain.value = gainDepuisVolume(volMusique);
+  gainMusiqueNoeud.gain.value = gainDepuisVolume(MIX_MUSIQUE) * RATTRAPAGE_BUS;
   gainMusiqueNoeud.connect(gainVeille);
 }
 
@@ -199,14 +177,22 @@ function construireChaine(c: AudioContext): void {
  * Pas de `await` avant le `resume()` : sur iOS Safari, une continuation
  * asynchrone perd le jeton du geste et le déblocage échoue *silencieusement* —
  * un jeu muet sans message, c'est-à-dire un bug que personne ne signale.
+ *
+ * Le contexte vient du paquet ; ce qu'on construit ici est la chaîne du jeu
+ * posée dessus, une seule fois.
  */
 export function deverrouiller(): AudioContext | null {
-  if (!ctx) {
-    ctx = new AudioContext({ latencyHint: 'interactive' });
-    construireChaine(ctx);
+  // Le paquet ouvre le contexte, le reprend s'il dort, **et** réapplique le
+  // volume partagé sur son bus. C'est aussi ce qui fait qu'un curseur poussé
+  // pendant que la musique joue s'entend tout de suite : `regler()` n'écrit que
+  // `localStorage`, ce rappel-ci porte la valeur au graphe.
+  const c = deverrouillerArcade();
+  if (!c) return null;
+  if (ctx !== c) {
+    ctx = c;
+    construireChaine(c);
     installerVeille();
   }
-  if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
 

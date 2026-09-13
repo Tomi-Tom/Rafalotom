@@ -11,10 +11,8 @@ function proprietes() {
     surAttribution: vi.fn(),
     surReprendre: vi.fn(),
     surCarte: vi.fn(),
-    volumeMusique: 0.6,
-    volumeBruitages: 0.6,
-    surVolumeMusique: vi.fn(),
-    surVolumeBruitages: vi.fn(),
+    volume: 0.6,
+    surVolume: vi.fn(),
   };
 }
 

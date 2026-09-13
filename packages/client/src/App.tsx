@@ -58,7 +58,7 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { LienArcade } from '@tombp/arcade';
+import { LienArcade, lireVolume, useVolume } from '@tombp/arcade';
 
 import type { ListeDessin, Partie, Partition, VueCarte } from '@rafalotom/engine';
 import {
@@ -97,14 +97,7 @@ import {
 } from './progression';
 
 import { jouerEvenements, reinitialiserAntiRepetition } from './audio/bruitages';
-import {
-  deverrouiller,
-  reglerVolumeBruitages,
-  reglerVolumeMusique,
-  suspendre,
-  volumeBruitages,
-  volumeMusique,
-} from './audio/moteur';
+import { deverrouiller, suspendre } from './audio/moteur';
 import type { Mesure } from './boucle';
 import { creerBoucle } from './boucle';
 import type { Clavier } from './clavier';
@@ -221,10 +214,15 @@ export function App(): ReactElement {
    */
   const [auDoigt] = useState(estTactile);
 
-  /** Lus une fois au montage : rien ne change ces trois réglages derrière notre dos. */
+  /** Lu une fois au montage : rien ne change les touches derrière notre dos. */
   const [attribution, setAttribution] = useState<Attribution>(lireAttribution);
-  const [volMusique, setVolMusique] = useState(volumeMusique);
-  const [volBruitages, setVolBruitages] = useState(volumeBruitages);
+
+  /**
+   * Le volume, lui, **change** derrière notre dos : c'est celui de la
+   * collection, sous `localStorage:tombp.volume`, et un autre onglet du hub
+   * peut le bouger. `useVolume()` écoute pour nous.
+   */
+  const { volume, regler: reglerVolume } = useVolume();
 
   // ─── Les raisons de pause ─────────────────────────────────────────────────
 
@@ -254,12 +252,14 @@ export function App(): ReactElement {
    */
   const musique = useRef<typeof import('./audio/musique') | null>(null);
   const lancerMusique = useCallback(() => {
-    if (volumeMusique() <= 0) return;
+    // `lireVolume()` et non la valeur d'état : ce rappel est mémorisé, et l'état
+    // qu'il aurait capturé serait celui du rendu où il a été créé.
+    if (lireVolume() <= 0) return;
     void import('./audio/musique').then((m) => {
       musique.current = m;
       // Le volume a pu retomber à zéro pendant le chargement : on ne démarre
       // alors rien, et surtout on ne se met pas à jouer par surprise.
-      if (volumeMusique() > 0) m.demarrer();
+      if (lireVolume() > 0) m.demarrer();
     });
   }, []);
 
@@ -311,20 +311,23 @@ export function App(): ReactElement {
     clavierRef.current?.reconfigurer(a);
   }, []);
 
-  const changerVolumeMusique = useCallback(
+  /**
+   * Un seul curseur, celui de la collection.
+   *
+   * `regler()` écrit `localStorage` et prévient les autres montages, mais ne
+   * touche pas au graphe audio : `deverrouiller()` s'en charge — c'est lui qui
+   * reporte la valeur sur le bus partagé, et le faire ici est ce qui rend le
+   * curseur audible pendant qu'on le pousse.
+   */
+  const changerVolume = useCallback(
     (v: number) => {
-      reglerVolumeMusique(v);
-      setVolMusique(v);
+      reglerVolume(v);
+      deverrouiller();
       if (v > 0) lancerMusique();
       else musique.current?.arreter();
     },
-    [lancerMusique],
+    [lancerMusique, reglerVolume],
   );
-
-  const changerVolumeBruitages = useCallback((v: number) => {
-    reglerVolumeBruitages(v);
-    setVolBruitages(v);
-  }, []);
 
   useEffect(() => {
     const hote = conteneur.current;
@@ -704,10 +707,8 @@ export function App(): ReactElement {
           surAttribution={changerAttribution}
           surReprendre={basculerMenu}
           surCarte={surLaCarte ? undefined : retournerALaCarte}
-          volumeMusique={volMusique}
-          volumeBruitages={volBruitages}
-          surVolumeMusique={changerVolumeMusique}
-          surVolumeBruitages={changerVolumeBruitages}
+          volume={volume}
+          surVolume={changerVolume}
         />
       )}
       {issue !== 'aucune' && !portrait && (

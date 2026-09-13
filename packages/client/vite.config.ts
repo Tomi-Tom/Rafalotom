@@ -5,28 +5,23 @@ import { defineConfig } from 'vitest/config';
 /**
  * Le socle de test de rendu est celui de la collection (`@tombp/arcade/test`) :
  * jsdom, jest-dom, le démontage entre deux tests, et les doublures de
- * `matchMedia` et d'`AudioContext` que jsdom n'a pas. Rien d'autre à tenir ici.
+ * `matchMedia` et d'`AudioContext` que jsdom n'a pas.
+ *
+ * Deux ajouts, et deux seulement :
+ * — `setup-tests.ts`, qui complète la doublure d'`AudioContext` des deux nœuds
+ *   que la chaîne du jeu demande en plus (compresseur, panoramique) ;
+ * — `@tombp/arcade` gardé **dans** le bundler. Son `dist` publié importe
+ *   `'./fiches'` sans extension : Vite résout, le chargeur ESM de Node non, et
+ *   vitest sort de lui-même tout ce qui vient de `node_modules`. À retirer le
+ *   jour où le paquet publiera des imports complets.
  */
-const socle = configVitestRendu({
-  plugins: [react()],
-  server: { port: 5173 },
-});
-
-export default defineConfig({
-  ...socle,
-  test: {
-    ...socle.test,
-    server: {
-      deps: {
-        /*
-         * `@tombp/arcade` est livré en ESM dont les imports relatifs n'ont pas
-         * d'extension (`from './fiches'`). Vite les résout, le chargeur ESM de
-         * Node non — et vitest sort par défaut du bundler tout ce qui vient de
-         * `node_modules`. On le garde donc dedans. À retirer le jour où le
-         * paquet publiera un `dist` aux imports complets.
-         */
-        inline: ['@tombp/arcade'],
-      },
+export default defineConfig(
+  configVitestRendu({
+    plugins: [react()],
+    server: { port: 5173 },
+    test: {
+      setupFiles: ['./src/setup-tests.ts'],
+      server: { deps: { inline: ['@tombp/arcade'] } },
     },
-  },
-});
+  }),
+);
