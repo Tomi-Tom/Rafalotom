@@ -282,7 +282,9 @@ const Y_ENTETE = 8;
  * n'occupent. Une quatrième ligne en bas aurait mordu sur le bord.
  */
 const Y_AIDE = 13;
-const AIDE_GAUCHE = 'FLECHES DEPLACER';
+/** Au doigt il n'y a pas de flèches : on glisse (P1 du rapport d'audit). */
+const AIDE_GAUCHE_CLAVIER = 'FLECHES DEPLACER';
+const AIDE_GAUCHE_DOIGT = 'GLISSER DEPLACER';
 const AIDE_DROITE = 'TIR OU SAUT ENTRER';
 
 /**
@@ -391,7 +393,12 @@ function noeuds(l: ListeDessin, vue: VueCarte): void {
  * vides — le peintre les lit sans condition, et une borne oubliée ferait
  * dessiner la carte avec le mode de fusion additif de la couche des effets.
  */
-export function construireCarte(l: ListeDessin, vue: VueCarte, e: EtatCarte): void {
+export function construireCarte(
+  l: ListeDessin,
+  vue: VueCarte,
+  e: EtatCarte,
+  auDoigt: boolean,
+): void {
   l.nb = 0;
   for (let c = 0; c < NB_COUCHES; c += 1) l.debutCouche[c] = 0;
 
@@ -458,7 +465,7 @@ export function construireCarte(l: ListeDessin, vue: VueCarte, e: EtatCarte): vo
 
   const f = vue.niveaux[e.selection];
   const etat = f?.etat ?? ETAT_NIVEAU.A_VENIR;
-  texte(l, MARGE, Y_AIDE, AIDE_GAUCHE, COULEUR.BASALTE, 1);
+  texte(l, MARGE, Y_AIDE, auDoigt ? AIDE_GAUCHE_DOIGT : AIDE_GAUCHE_CLAVIER, COULEUR.BASALTE, 1);
   texte(
     l,
     LARGEUR_ECRAN - MARGE - largeurTexte(AIDE_DROITE.length, 1),

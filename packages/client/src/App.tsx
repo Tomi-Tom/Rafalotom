@@ -473,7 +473,7 @@ export function App(): ReactElement {
       dessiner: (noImage) => {
         if (!peintre) return;
         if (ecran === 'carte' || partie === null) {
-          construireCarte(liste, vue, etatCarte);
+          construireCarte(liste, vue, etatCarte, auDoigt);
           // Pas de secousse sur la carte : rien n'y explose, et un menu qui
           // tremble est un menu cassé.
           peintre.poserSecousse(0, noImage);

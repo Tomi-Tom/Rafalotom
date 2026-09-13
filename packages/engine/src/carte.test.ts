@@ -29,6 +29,7 @@ import {
   type VueCarte,
 } from './carte.js';
 import { CAPACITE_DESSIN, creerListeDessin } from './dessin.js';
+import { texte } from './police.js';
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, SUB } from './reglages.js';
 
 const liste = creerListeDessin();
@@ -234,7 +235,7 @@ describe('le dessin', () => {
 
   it('tient dans le tampon, meme au pire cas', () => {
     const e = creerEtatCarte(0);
-    construireCarte(liste, VUE_PLEINE, e);
+    construireCarte(liste, VUE_PLEINE, e, false);
     expect(liste.nb).toBeLessThan(CAPACITE_DESSIN);
   });
 
@@ -242,7 +243,7 @@ describe('le dessin', () => {
     for (const vue of [VUE_NEUVE, VUE_PLEINE]) {
       for (let n = 0; n < NB_NOEUDS; n += 1) {
         const e = creerEtatCarte(n);
-        construireCarte(liste, vue, e);
+        construireCarte(liste, vue, e, false);
         verifierCadrage();
       }
     }
@@ -253,13 +254,13 @@ describe('le dessin', () => {
       const e = creerEtatCarte(n);
       avancerCarte(e, VUE_PLEINE, mot([BIT.droite]));
       while (e.depart !== e.selection) {
-        construireCarte(liste, VUE_PLEINE, e);
+        construireCarte(liste, VUE_PLEINE, e, false);
         verifierCadrage();
         avancerCarte(e, VUE_PLEINE, RIEN);
       }
       avancerCarte(e, VUE_PLEINE, mot([BIT.gauche]));
       while (e.depart !== e.selection) {
-        construireCarte(liste, VUE_PLEINE, e);
+        construireCarte(liste, VUE_PLEINE, e, false);
         verifierCadrage();
         avancerCarte(e, VUE_PLEINE, RIEN);
       }
@@ -268,7 +269,7 @@ describe('le dessin', () => {
 
   it('pose les douze bornes de couche, croissantes', () => {
     const e = creerEtatCarte(2);
-    construireCarte(liste, VUE_NEUVE, e);
+    construireCarte(liste, VUE_NEUVE, e, false);
     for (let c = 1; c < liste.debutCouche.length; c += 1) {
       expect(liste.debutCouche[c]!).toBeGreaterThanOrEqual(liste.debutCouche[c - 1]!);
     }
@@ -277,10 +278,10 @@ describe('le dessin', () => {
 
   it('est pure : deux appels de meme etat donnent la meme liste', () => {
     const e = creerEtatCarte(1);
-    construireCarte(liste, VUE_NEUVE, e);
+    construireCarte(liste, VUE_NEUVE, e, false);
     const premier = liste.x.slice(0, liste.nb).join(',');
     const nb = liste.nb;
-    construireCarte(liste, VUE_NEUVE, e);
+    construireCarte(liste, VUE_NEUVE, e, false);
     expect(liste.nb).toBe(nb);
     expect(liste.x.slice(0, liste.nb).join(',')).toBe(premier);
   });
@@ -288,14 +289,56 @@ describe('le dessin', () => {
   it('dessine moins quand tout est ferme que quand tout est ouvert', () => {
     // Un niveau verrouillé coûte une barre ; un niveau ouvert coûte un contour.
     const e = creerEtatCarte(0);
-    construireCarte(liste, VUE_NEUVE, e);
+    construireCarte(liste, VUE_NEUVE, e, false);
     const neuve = liste.nb;
-    construireCarte(liste, VUE_PLEINE, e);
+    construireCarte(liste, VUE_PLEINE, e, false);
     expect(liste.nb).toBeGreaterThan(neuve - 200);
   });
 
   it('supporte une vue vide sans lever', () => {
     const e = creerEtatCarte(0);
-    expect(() => construireCarte(liste, { niveaux: [], ligneBasse: '' }, e)).not.toThrow();
+    expect(() => construireCarte(liste, { niveaux: [], ligneBasse: '' }, e, false)).not.toThrow();
+  });
+});
+
+describe('l’aide au bas de la carte', () => {
+  /**
+   * Le texte n'existe pas dans la liste : la police émet des quads par glyphe.
+   * On rend donc le libellé attendu à part, et on cherche ses quads, à une
+   * translation près, dans la liste de la carte — c'est ce que l'œil fait.
+   */
+  const contientTexte = (l: ReturnType<typeof creerListeDessin>, s: string): boolean => {
+    const attendu = creerListeDessin();
+    texte(attendu, 0, 0, s, 0, 1);
+    const present = (x: number, y: number, w: number, h: number): boolean => {
+      for (let i = 0; i < l.nb; i += 1) {
+        if (l.x[i] === x && l.y[i] === y && l.largeur[i] === w && l.hauteur[i] === h) return true;
+      }
+      return false;
+    };
+    for (let i = 0; i < l.nb; i += 1) {
+      const dx = l.x[i]! - attendu.x[0]!;
+      const dy = l.y[i]! - attendu.y[0]!;
+      let tout = true;
+      for (let k = 0; k < attendu.nb && tout; k += 1) {
+        tout = present(attendu.x[k]! + dx, attendu.y[k]! + dy, attendu.largeur[k]!, attendu.hauteur[k]!);
+      }
+      if (tout) return true;
+    }
+    return false;
+  };
+
+  it('parle de fleches au clavier', () => {
+    const e = creerEtatCarte(0);
+    construireCarte(liste, VUE_PLEINE, e, false);
+    expect(contientTexte(liste, 'FLECHES DEPLACER')).toBe(true);
+    expect(contientTexte(liste, 'GLISSER DEPLACER')).toBe(false);
+  });
+
+  it('affiche « GLISSER » au doigt, pas « FLECHES » (P1)', () => {
+    const e = creerEtatCarte(0);
+    construireCarte(liste, VUE_PLEINE, e, true);
+    expect(contientTexte(liste, 'FLECHES DEPLACER')).toBe(false);
+    expect(contientTexte(liste, 'GLISSER DEPLACER')).toBe(true);
   });
 });
