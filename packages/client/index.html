@@ -4,6 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Rafalotom</title>
+    <!--
+      Les deux polices de l'identité : Chakra Petch aux titres et aux menus,
+      IBM Plex Mono à tout ce qui est technique — le code de reprise, les noms
+      de touches, les chiffres. La police 3×5 peinte par le moteur ne change
+      pas : elle vit dans le canevas, pas ici.
+
+      Trois précautions, et chacune répond à un chiffre du budget :
+      — `preconnect` sur les deux origines, la seconde en anonyme, sans quoi la
+        poignée de main de `fonts.gstatic.com` attend la lecture de la feuille ;
+      — `display=swap`, pour que le voile d'accueil explique les commandes tout
+        de suite plutôt qu'après trois secondes de texte invisible ;
+      — `subset=latin` et quatre graisses en tout : ce jeu n'écrit ni cyrillique,
+        ni grec, et une graisse de plus coûte un fichier de plus.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap&subset=latin"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="racine"></div>

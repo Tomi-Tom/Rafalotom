@@ -6,9 +6,14 @@
  * plus cher en poids de bundle que tout ce fichier ne pèse — et le budget est de
  * 250 Ko pour le premier écran, PixiJS compris.
  *
- * Aucune police n'est chargée : `check:poids` refuse le moindre fichier d'actif
- * dans `dist`, et une police web serait une requête réseau et 20 Ko pour trois
- * lignes de texte. On prend celle de la machine.
+ * Deux polices sont chargées depuis Google Fonts, et c'est un revirement assumé
+ * de la décision d'origine (« on prend celle de la machine »). L'identité de la
+ * collection les nomme — Chakra Petch aux titres, IBM Plex Mono au technique —
+ * et un jeu dont le DOM parle la police du système ne ressemble à rien d'autre
+ * que lui-même. Les deux contraintes qui avaient dicté le refus tiennent
+ * toujours et sont respectées : aucun fichier de police dans `dist`, donc
+ * `check:poids` reste vert, et `display=swap` fait que rien n'attend leur
+ * arrivée. Le repli système est écrit derrière chacune.
  */
 
 :root {
@@ -22,8 +27,12 @@
   --encre: #ece7d9;
   --encre-pale: #8a7f7a;
   --accent: #ff8a1e;
-  --pile:
-    ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  /* Les titres, les menus, les boutons : la pile de l'identité. */
+  --pile: 'Chakra Petch', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Le technique : le code de reprise, les noms de touches, les pourcentages.
+     Un chiffre qui change de largeur d'un rendu à l'autre fait sauter la ligne
+     entière, et c'est ce qu'une chasse fixe évite. */
+  --pile-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
   /* Les quatre variables que `@tombp/arcade` demande : le cadre est commun, la
      couleur est celle du jeu. Aucune teinte nouvelle — celles de « la coulée de
      nuit », et l'accent est la coulée. */
@@ -302,6 +311,9 @@ body {
   background: rgb(0 0 0 / 40%);
   color: var(--encre);
   font: inherit;
+  /* Un nom de touche est du technique : il se lit caractère par caractère, et
+     « I » contre « l » doit se distinguer. C'est ce que la chasse fixe fait. */
+  font-family: var(--pile-mono);
   font-size: 0.75rem;
   letter-spacing: 0.06em;
   text-align: center;
@@ -353,6 +365,9 @@ body {
 
 .reglage__valeur {
   text-align: right;
+  /* Le pourcentage bouge pendant qu'on pousse le curseur : sans chasse fixe, la
+     colonne entière tremblerait à chaque pas de 5 %. */
+  font-family: var(--pile-mono);
   font-variant-numeric: tabular-nums;
 }
 
