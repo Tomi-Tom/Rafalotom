@@ -16,7 +16,7 @@
 import { CATALOGUE_NIVEAUX, NB_NIVEAUX } from './niveaux/catalogue.js';
 import type { Apparition, Decor, Mesure, Partition, Vague } from './partition.js';
 import { CATALOGUE, TITRE_MAX, camXMax, resoudreX, ySolSous } from './partition.js';
-import { HAUTEUR_ECRAN, HAUTEUR_PERSONNAGE, LARGEUR_ECRAN } from './reglages.js';
+import { HAUTEUR_ECRAN, HAUTEUR_PERSONNAGE, LARGEUR_ECRAN, TUILE } from './reglages.js';
 
 export interface ErreurPartition {
   /** Le code de la règle, `"V6"`. */
@@ -71,10 +71,24 @@ const ASCII_MAX = 0x7e;
 const TOLERANCE_BLOC = 8;
 
 /**
- * V18. En dessous d'une hauteur d'homme, ce n'est pas un perchoir, c'est une
- * plinthe : le joueur ne peut pas s'y tenir debout.
+ * V18. En dessous d'une tuile, ce n'est pas un perchoir, c'est une plinthe :
+ * rien ne s'y tient et rien ne s'y cache.
+ *
+ * **Le seuil valait une hauteur d'homme (24 px), et c'était une mesure prise
+ * sur le mauvais corps.** Un perchoir n'existe pas pour qu'un joueur s'y tienne
+ * debout — il existe pour porter un guetteur et le couvrir ; la silhouette à
+ * mesurer est donc le guetteur tapi, douze pixels, et non le personnage
+ * dressé. Le seuil de 24 avait de plus une conséquence que personne n'avait
+ * lue : la grille du décor est en tuiles de seize et toutes les altitudes sont
+ * alignées dessus (`pas.test.ts`), donc un perchoir vaut 16 ou 32 px et jamais
+ * autre chose — un seuil à 24 interdisait purement et simplement le perchoir
+ * d'une tuile. Or c'est le seul qui laisse passer une balle tirée au sol, à
+ * 19 px de hauteur : au verrou 1 du couloir-01, le perchoir de deux tuiles
+ * séparait l'arène en deux et rendait le maître de la vague inatteignable
+ * (`docs/journal-reglage.md`, 17/08 et 18/08). Le plafond, lui, ne bouge pas :
+ * `pas.test.ts` refuse toujours un perchoir plus haut que le saut plein.
  */
-const HAUTEUR_PERCHOIR_MIN = HAUTEUR_PERSONNAGE;
+const HAUTEUR_PERCHOIR_MIN = TUILE;
 
 const TROU = -1;
 

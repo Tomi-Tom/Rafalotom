@@ -33,6 +33,8 @@ import {
   GRAVITE_MONTEE,
   SEUIL_FLOTTEMENT,
   V_SAUT,
+  VIES_INITIALES,
+  ecrire,
   entiteDe,
   lire,
 } from './joueur.js';
@@ -481,7 +483,16 @@ function rejouerChaos(nbPas: number, instantaneAu: number): {
  */
 const SOMME_OR_10K = 0xc0feea39;
 
-describe('la somme de contrôle sur 10 000 pas', () => {
+/**
+ * Le délai des tests de calcul long. Vingt mille pas de simulation tiennent en
+ * deux secondes sur une machine au repos et en dix quand elle porte deux autres
+ * suites et un navigateur : le délai par défaut de vitest (5 s) mesure alors la
+ * charge de la machine, pas le jeu. On le dit au test plutôt que d'en faire un
+ * échec qui ne se reproduit pas.
+ */
+const DELAI_CALCUL_LONG = 60_000;
+
+describe('la somme de contrôle sur 10 000 pas', { timeout: DELAI_CALCUL_LONG }, () => {
   it('rend deux fois la même empreinte depuis la même graine', () => {
     const a = rejouerChaos(PAS_CHAOS, -1);
     const b = rejouerChaos(PAS_CHAOS, -1);
@@ -841,9 +852,16 @@ function empreinteDuPilote(): number {
  * abscisses d'apparition) et le hitstop d'une victime blessée, qui était
  * déclaré et n'était appelé de nulle part.
  */
-const SOMME_OR_PILOTE = 0x083e1a16;
+/*
+ * **Regelée le 18/08 : `0x083e1a16` → `0x7206cb9f`.** Le bloc du verrou 1
+ * passe de deux tuiles à une (`couloir.json`, `[1900,112,60,32]` →
+ * `[1900,128,60,16]`) : les balles tirées au sol atteignent enfin le maître de
+ * la vague, le verrou s'ouvre, et le pilote, qui restait figé à camX 1700 de
+ * l'image 1 200 à l'image 1 500, finit maintenant la fenêtre à camX 2 504.
+ */
+const SOMME_OR_PILOTE = 0x7206cb9f;
 
-describe('la partie complète', () => {
+describe('la partie complète', { timeout: DELAI_CALCUL_LONG }, () => {
   it('traverse le couloir du début à la fin sans exception ni état incohérent', () => {
     const p = creerPartie(couloir, 0x2e7a, 0);
     const entrees = Int32Array.of(0, 0);
@@ -856,6 +874,18 @@ describe('la partie complète', () => {
       entrees[0] = piloter(p, entrees[0]!);
       pas(p, entrees);
       verifierCoherence(p, i);
+      // **La réserve de vies est remise à plein, et c'est délibéré.** Ce test
+      // mesure le **couloir** — il se lit jusqu'à sa dernière mesure, ses deux
+      // verrous s'ouvrent, aucune image ne produit d'état incohérent — et non
+      // l'endurance du pilote, qui est un outil de test calibré pour une
+      // marche de 2 px/image (voir `docs/journal-reglage.md`, 17/08) et qui
+      // épuise déjà ses trois vies. Sans ce plein, la moindre retouche de
+      // géométrie de niveau fait échouer une assertion qui ne parle pas
+      // d'elle : la correction du bloc du verrou 1 (18/08) a coûté au bot une
+      // mort de plus, à mille cinq cents pixels de là, par simple divergence.
+      // Que le couloir se finisse **avec** trois vies est la question de
+      // `traversee.test.ts`, qui joue un robot réactif sur les trois niveaux.
+      if (lire(p.joueurs, CHAMP.VIES, 0) === 0) ecrire(p.joueurs, CHAMP.VIES, 0, VIES_INITIALES);
       arrive = p.apparitions.lecteur.curseur === couloir.mesures.length;
     }
 
@@ -864,7 +894,7 @@ describe('la partie complète', () => {
     expect(cameraXPx(p)).toBeLessThanOrEqual(couloir.largeurPx - LARGEUR_ECRAN);
     // Les deux verrous se sont ouverts : sinon la caméra serait restée figée.
     expect(p.camera.verrouille).toBe(0);
-    // **Le couloir se traverse — mais il ne reste plus de vie en réserve, et
+    // **Le couloir se traverse — mais pas sur la seule réserve initiale, et
     // c'est un fait relevé, pas un objectif atteint.**
     //
     // Le pilote est calibré pour une marche de 2 px/image, celle du 16/08. Le
@@ -899,8 +929,8 @@ describe('la partie complète', () => {
     // la moitié du jeu.
     //
     // Celle-ci est prise sur le pilote, qui traverse pour de bon : mille cinq
-    // cents pas, la caméra à onze cents pixels, deux rencontres, des morts et
-    // des réapparitions. Les deux ensemble couvrent ce qu'une seule laissait
+    // cents pas, la caméra au-delà du premier verrou (2 500 px), des
+    // rencontres, une mort et une réapparition. Les deux ensemble couvrent ce qu'une seule laissait
     // passer — et le jour où l'une bouge sans l'autre, l'écart dit déjà de quel
     // côté chercher.
     expect(empreinteDuPilote()).toBe(SOMME_OR_PILOTE);

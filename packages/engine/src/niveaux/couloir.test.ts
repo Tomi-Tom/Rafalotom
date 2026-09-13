@@ -9,6 +9,8 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { DECALAGE_TUILE, TUILE_DRAPEAU, drapeauTuile } from '../decor.js';
+import { construireDecor } from '../pas.js';
 import type { Apparition, Mesure, Partition } from '../partition.js';
 import { avancerPartition, creerLecteur, resoudreX, ySolSous } from '../partition.js';
 import { LARGEUR_ECRAN, LONGUEUR_COULOIR } from '../reglages.js';
@@ -67,6 +69,24 @@ describe('couloir-01 — le contrat du niveau', () => {
     expect(decor.sol.length).toBe(9);
     expect(decor.blocs.length).toBe(6);
     expect(decor.deco.length).toBe(12);
+  });
+
+  it('le bloc du verrou 1 laisse un couloir de tir au-dessus du sol (P0 : ligne de mire coupée)', () => {
+    // Les balles du joueur naissent à 19 px du sol (`TABLE_BOUCHE`, code 2 :
+    // −18,98 px) ; celles du fantassin aussi. L'assertion ne porte pas sur le
+    // `y` déclaré mais sur la grille de tuiles réellement construite : c'est
+    // elle qui arrête un projectile, et `construireDecor` arrondit les
+    // altitudes déclarées à la frontière de tuile en dessous.
+    const HAUTEUR_TIR_SOL = 19;
+    const SOL = 144; // sol constant sous x=1900..1960, cf. decor.sol
+    const bloc = decor.blocs.find(([x]) => x === 1900);
+    expect(bloc).toBeDefined();
+    const grille = construireDecor(decor);
+    const ty = (SOL - HAUTEUR_TIR_SOL) >> DECALAGE_TUILE;
+    for (let x = bloc![0]; x < bloc![0] + bloc![2]; x += 1) {
+      const f = drapeauTuile(grille, x >> DECALAGE_TUILE, ty);
+      expect(f & TUILE_DRAPEAU.SOLIDE, `x ${x} a la hauteur de tir`).toBe(0);
+    }
   });
 
   it('donne un maitre a chaque verrou, et un seul', () => {

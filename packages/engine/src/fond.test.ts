@@ -58,7 +58,9 @@ describe('l’arrondi, plan par plan', () => {
         avant = maintenant;
       }
     }
-  });
+    // Quatre-vingt mille pas de caméra par plan, deux assertions chacun : un
+    // calcul long, dont le délai ne doit pas mesurer la charge de la machine.
+  }, 60_000);
 
   it('plancher, pas troncature : à gauche de l’origine, −1 donne −1', () => {
     // `Math.trunc` arrondit vers zéro et fait sauter tout le fond d'un pixel au

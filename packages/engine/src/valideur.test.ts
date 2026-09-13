@@ -530,7 +530,14 @@ describe('V18 — un bloc est un perchoir, pas une plinthe', () => {
     expect(validerDecor(d).map((e) => e.regle)).toContain('V18');
   });
 
-  it('accepte un bloc de 24 px, la limite exacte', () => {
+  it('accepte un bloc de 16 px, la limite exacte', () => {
+    // Une tuile : le plus bas perchoir que la grille sache écrire, et le seul
+    // qui laisse passer une balle tirée au sol.
+    const d = decorAvec({ blocs: [[500, 132, 48, 16]] });
+    expect(validerDecor(d).map((e) => e.regle)).not.toContain('V18');
+  });
+
+  it('accepte encore un bloc de 24 px', () => {
     const d = decorAvec({ blocs: [[500, 124, 48, 24]] });
     expect(validerDecor(d).map((e) => e.regle)).not.toContain('V18');
   });
