@@ -481,7 +481,15 @@ function rejouerChaos(nbPas: number, instantaneAu: number): {
  * personnage qui entre dans sa position à chaque image de montée coupée,
  * donc dans l'état, donc dans la somme.
  */
-const SOMME_OR_10K = 0xc0feea39;
+/*
+ * **Regelée le 13/09 (refonte, vague 1, tâche 5) : `0xc0feea39` →
+ * `0x824f1723`, P1 du rapport d'audit.** `VIE_SOUFFLE` 1 → 10, et le souffle
+ * naît **après** la passe des projectiles au lieu de dedans : il vit dix
+ * images dans le bassin au lieu d'une (ou de zéro, quand son emplacement
+ * suivait celui de la grenade et que la même passe le vieillissait à sa
+ * naissance). Une entité de plus pendant dix images, c'est de l'état.
+ */
+const SOMME_OR_10K = 0x824f1723;
 
 /**
  * Le délai des tests de calcul long. Vingt mille pas de simulation tiennent en
@@ -859,7 +867,14 @@ function empreinteDuPilote(): number {
  * la vague, le verrou s'ouvre, et le pilote, qui restait figé à camX 1700 de
  * l'image 1 200 à l'image 1 500, finit maintenant la fenêtre à camX 2 504.
  */
-const SOMME_OR_PILOTE = 0x7206cb9f;
+/*
+ * **Regelée le 13/09 (refonte, vague 1, tâche 5) : `0x7206cb9f` →
+ * `0xd05bd49b`.** Même cause que la somme du chaos : le souffle vit dix
+ * images et naît après la passe — le pilote lance ses grenades sur les
+ * guetteurs à couvert, chaque explosion laisse donc dix images de plus dans
+ * l'état, et un souffle qui mourait à sa naissance frappe désormais.
+ */
+const SOMME_OR_PILOTE = 0xd05bd49b;
 
 describe('la partie complète', { timeout: DELAI_CALCUL_LONG }, () => {
   it('traverse le couloir du début à la fin sans exception ni état incohérent', () => {

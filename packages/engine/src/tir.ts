@@ -108,8 +108,17 @@ export const DEGAT_GRENADE = 10;
 /** 32 px, exactement la demi-largeur de la boîte `SOUFFLE`. Un test le tient. */
 export const RAYON_SOUFFLE = 32 * UN;
 
-/** Le souffle vit une image : il n'a pas à poursuivre ce qu'il a raté. */
-export const VIE_SOUFFLE = 1;
+/**
+ * Dix images (167 ms) : assez pour qu'un joueur voie l'explosion qu'il vient
+ * de déclencher. La version « anneau de chaleur » qui grandit puis décroît
+ * (identité, tâche 27) remplacera cette valeur unique par une durée de vie
+ * découpée en deux phases ; ce chiffre-ci est le minimum qui rend l'arme
+ * visible, pas la mise en scène finale.
+ *
+ * Le souffle ne **frappe** qu'à sa première image, quoi qu'il vive : la
+ * mèche vaut `VIE_SOUFFLE` en images visibles, jamais en coups portés.
+ */
+export const VIE_SOUFFLE = 10;
 
 /** Huit images d'amorce, **déplacement conservé** : le lancer ne cloue jamais. */
 export const AMORCE_LANCER = 8;
@@ -307,7 +316,8 @@ export function emettreGrenade(m: Monde, jo: Joueurs, j: number, orientation: nu
 }
 
 /**
- * Le souffle : une boîte de 64 px qui vit une image et n'appartient à personne.
+ * Le souffle : une boîte de 64 px qui frappe une image, se voit dix, et
+ * n'appartient à personne.
  *
  * `proprietaire` reste nul **exprès**. Sa propre grenade tue son lanceur, et
  * c'est le contrat du genre : sans cela, la grenade devient une arme sans
@@ -423,6 +433,12 @@ export function pasTir(
 // ─── Le vieillissement des projectiles ──────────────────────────────────────
 
 /**
+ * Les explosions d'une passe, `[x, y] × NB_ENTITES` : le brouillon d'où
+ * naissent les souffles une fois la boucle finie. Rien n'est alloué par image.
+ */
+const explosions = new Int32Array(NB_ENTITES * 2);
+
+/**
  * Fait vivre balles, grenades et souffles : une passe, par index croissant.
  *
  * L'ordre d'index et non l'ordre d'allocation : deux parties qui ont créé les
@@ -438,6 +454,7 @@ export function pasProjectiles(
 ): void {
   const c = m.c;
   const image = m.s[SCA.numeroImage]!;
+  let nbExplosions = 0;
   for (let i = 0; i < NB_ENTITES; i += 1) {
     const genre = c.genre[i]!;
     if (genre === GENRE.LIBRE) continue;
@@ -462,6 +479,11 @@ export function pasProjectiles(
       const reste = c.minuterie[i]! - 1;
       c.minuterie[i] = reste;
       if (reste <= 0) c.drapeaux[i] = c.drapeaux[i]! | DRAPEAU.MORT;
+      // Il a frappé à l'image de sa naissance, entre ce pas et `resoudreCombat`.
+      // Rien ne rend un ennemi invulnérable après un coup : sans cette ligne,
+      // chaque image de plus à l'écran serait un coup de plus, et dix images
+      // de souffle vaudraient cent points de dégât au lieu de dix.
+      c.masque[i] = 0;
       continue;
     }
 
@@ -487,10 +509,23 @@ export function pasProjectiles(
     c.minuterie[i] = reste;
     if (reste > 0) continue;
 
-    emettreSouffle(m, c.x[i]!, c.y[i]!);
+    explosions[nbExplosions * 2] = c.x[i]!;
+    explosions[nbExplosions * 2 + 1] = c.y[i]!;
+    nbExplosions += 1;
     c.drapeaux[i] = c.drapeaux[i]! | DRAPEAU.MORT;
     if (file !== null) {
       pousserAuCadre(m, file, EVENEMENT.explosion, c.x[i]!, c.y[i]!, TRAUMA_GRENADE);
     }
+  }
+
+  // **Le souffle naît après la passe, jamais dedans.** Créé dans la boucle, il
+  // prenait le premier emplacement libre du bassin ; quand celui-ci venait
+  // après la grenade, la boucle le rattrapait dans la même image et le
+  // vieillissait à sa naissance — à `VIE_SOUFFLE = 1`, il mourait avant que
+  // `resoudreCombat` ne l'ait vu, et les dégâts d'une grenade dépendaient de
+  // l'ordre des emplacements. Né ici, il voit exactement un croisement et
+  // vit exactement `VIE_SOUFFLE` images, quel que soit son index.
+  for (let k = 0; k < nbExplosions; k += 1) {
+    emettreSouffle(m, explosions[k * 2]!, explosions[k * 2 + 1]!);
   }
 }

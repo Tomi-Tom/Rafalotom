@@ -46,12 +46,14 @@ import {
   DEGAT_BALLE,
   DEGAT_GRENADE,
   emettreGrenade,
+  emettreSouffle,
   GRAVITE_GRENADE,
   MAX_GRENADES_VOL,
   MECHE_GRENADE,
   pasProjectiles,
   pasTir,
   RAYON_SOUFFLE,
+  VIE_SOUFFLE,
   rebond,
   recompterProjectiles,
   TABLE_BOUCHE,
@@ -446,17 +448,75 @@ describe('la grenade', () => {
     image(s, mot(GRENADE, GRENADE));
     for (let k = 0; k < AMORCE_LANCER; k += 1) image(s, 0);
     expect(compter(s.m, GENRE.GRENADE)).toBe(1);
-    for (let k = 1; k < MECHE_GRENADE; k += 1) {
+    // La grenade vieillit déjà dans l'image de son lancer — `pasTir` la crée
+    // avant `pasProjectiles` — : quatre-vingt-dix passes, dont la première
+    // est celle de sa naissance, donc quatre-vingt-neuf images de plus.
+    for (let k = 1; k < MECHE_GRENADE - 1; k += 1) {
       image(s, 0);
       expect(compter(s.m, GENRE.SOUFFLE)).toBe(0);
     }
     image(s, 0);
     expect(compter(s.m, GENRE.GRENADE)).toBe(0);
     const souffles: number[] = [];
-    for (let k = 0; k < 256; k += 1) if (s.m.c.genre[k] === GENRE.SOUFFLE) souffles.push(k);
+    for (let k = 0; k < 256; k += 1) {
+      if (s.m.c.genre[k] === GENRE.SOUFFLE && (s.m.c.drapeaux[k]! & DRAPEAU.MORT) === 0) souffles.push(k);
+    }
     expect(souffles.length).toBe(1);
     expect(s.m.c.degats[souffles[0]!]).toBe(DEGAT_GRENADE);
     expect(s.m.c.anim[souffles[0]!]).toBe(SILHOUETTE.SOUFFLE);
+  });
+
+  it('le souffle reste visible plusieurs images, pas une seule (P1 : explosion invisible)', () => {
+    const s = plaine();
+    stabiliser(s);
+    image(s, mot(GRENADE, GRENADE));
+    for (let k = 0; k < AMORCE_LANCER; k += 1) image(s, 0);
+    for (let k = 1; k < MECHE_GRENADE; k += 1) image(s, 0);
+    image(s, 0); // l'explosion est apparue une image plus tôt, cf. juste au-dessus
+    expect(compter(s.m, GENRE.SOUFFLE)).toBe(1);
+    image(s, 0);
+    expect(compter(s.m, GENRE.SOUFFLE)).toBe(1);
+  });
+
+  it('le souffle vit exactement VIE_SOUFFLE images, quel que soit son emplacement', () => {
+    // Le souffle naît après la passe des projectiles : son index dans le
+    // bassin — avant ou après celui de la grenade — ne change plus sa durée.
+    expect(VIE_SOUFFLE).toBe(10);
+    const s = plaine();
+    stabiliser(s);
+    image(s, mot(GRENADE, GRENADE));
+    for (let k = 0; k < AMORCE_LANCER; k += 1) image(s, 0);
+    let attente = 0;
+    while (compter(s.m, GENRE.SOUFFLE) === 0 && attente < MECHE_GRENADE) {
+      image(s, 0);
+      attente += 1;
+    }
+    expect(attente).toBe(MECHE_GRENADE - 1);
+    let visibles = 0;
+    while (compter(s.m, GENRE.SOUFFLE) === 1 && visibles <= VIE_SOUFFLE) {
+      image(s, 0);
+      visibles += 1;
+    }
+    expect(visibles).toBe(VIE_SOUFFLE);
+  });
+
+  it('le souffle ne blesse qu’une fois, quelle que soit sa durée à l’écran', () => {
+    // Un guetteur à trois balles, posé au cœur du souffle : il en ressort avec
+    // exactement une grenade de dégâts, pas une par image visible.
+    const m = creerMonde(1);
+    const e = indexDe(creerEnnemi(m, ARCHETYPE.GUETTEUR, 100, 100, 0, -1, 100, 0, -1, DIFFICULTE_PROTOTYPE));
+    const pvAvant = m.c.pv[e]!;
+    expect(pvAvant).toBeGreaterThan(DEGAT_GRENADE);
+    const d = creerDecor(40, 12);
+    const file = creerFileEvenements(64);
+    emettreSouffle(m, fx(100), fx(100));
+    for (let k = 0; k <= VIE_SOUFFLE; k += 1) {
+      resoudreCombat(m);
+      pasProjectiles(m, d, file);
+      m.s[SCA.numeroImage] = m.s[SCA.numeroImage]! + 1;
+    }
+    expect(compter(m, GENRE.SOUFFLE)).toBe(0);
+    expect(m.c.pv[e]).toBe(pvAvant - DEGAT_GRENADE);
   });
 
   it('rebondit à trois huitièmes, par décalage', () => {
