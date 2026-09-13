@@ -786,20 +786,30 @@ export function construireListe(p: Partie, l: ListeDessin): void {
 }
 
 /**
- * Les vies restantes, et rien d'autre.
+ * Les vies, les grenades, et où l'on en est du couloir.
  *
  * Le prototype n'a ni score, ni barre de vie — on meurt en un coup. Ce qu'il
- * reste à afficher tient donc en trois carrés, et les inventer plus riches
- * serait décider d'un jeu que personne n'a spécifié.
+ * reste à afficher tient en trois carrés d'os, dix témoins jaunes, et une
+ * barre au bas de l'écran ; l'audit avait trouvé les trois carrés seuls
+ * (« HUD indigent », P1). Le nom du niveau reste sur la carte : il vit dans
+ * le catalogue, pas dans la partition, et `dessin.ts` n'a pas à le connaître.
  */
 const COTE_VIE = 4; // check-reglages: le côté d'un témoin de vie en pixels d'écran
 const PAS_VIE = 6; // check-reglages: l'écart entre deux témoins de vie en pixels d'écran
 const MARGE_INTERFACE = 4; // check-reglages: la marge de l'interface en pixels d'écran
+const COTE_GRENADE = 3; // check-reglages: le côté d'un témoin de grenade en pixels d'écran
+const PAS_GRENADE = 5; // check-reglages: l'écart entre deux témoins de grenade en pixels d'écran
+/** Sous la ligne des vies du même joueur. */
+const Y_GRENADES = MARGE_INTERFACE + PAS_VIE + 3;
+/** Une ligne de vies et une de grenades par joueur. */
+const PAS_JOUEUR = 2 * PAS_VIE + 3;
+const HAUTEUR_BARRE = 2; // check-reglages: l'épaisseur de la barre de progression en pixels d'écran
+const LARGEUR_BARRE = LARGEUR_ECRAN - 2 * MARGE_INTERFACE;
 
 function interfaceJoueur(l: ListeDessin, p: Partie): void {
   for (let j = 0; j < p.nbJoueurs; j += 1) {
     const vies = lire(p.joueurs, CHAMP.VIES, j);
-    const ligne = MARGE_INTERFACE + j * PAS_VIE;
+    const ligne = MARGE_INTERFACE + j * PAS_JOUEUR;
     for (let k = 0; k < vies; k += 1) {
       emettre(
         l, FORME.quad,
@@ -807,5 +817,29 @@ function interfaceJoueur(l: ListeDessin, p: Partie): void {
         COTE_VIE, COTE_VIE, 0, COULEUR.OS,
       );
     }
+
+    const grenades = lire(p.joueurs, CHAMP.GRENADES, j);
+    for (let k = 0; k < grenades; k += 1) {
+      emettre(
+        l, FORME.quad,
+        MARGE_INTERFACE + k * PAS_GRENADE, Y_GRENADES + j * PAS_JOUEUR,
+        COTE_GRENADE, COTE_GRENADE, 0, COULEUR.JAUNE,
+      );
+    }
   }
+
+  // La progression : le fond, puis une barre pleine proportionnelle à la
+  // caméra dans la largeur totale du couloir. En coordonnées écran, comme le
+  // reste de l'interface — elle ne bouge pas avec la caméra, elle *dit* où
+  // est la caméra. Une division entière par image : c'est de l'affichage,
+  // pas de l'état, et `check-transcendantes` n'y voit rien.
+  const largeurCouloir = p.partition.decor.largeurPx;
+  const yBarre = HAUTEUR_ECRAN - MARGE_INTERFACE - HAUTEUR_BARRE;
+  emettre(l, FORME.quad, MARGE_INTERFACE, yBarre, LARGEUR_BARRE, HAUTEUR_BARRE, 0, COULEUR.ARDOISE);
+  let pleine = 1;
+  if (largeurCouloir > 0) {
+    const avance = Math.min(largeurCouloir, cameraXPx(p) + LARGEUR_ECRAN);
+    pleine = Math.max(1, Math.floor((LARGEUR_BARRE * avance) / largeurCouloir));
+  }
+  emettre(l, FORME.quad, MARGE_INTERFACE, yBarre, pleine, HAUTEUR_BARRE, 0, COULEUR.JAUNE);
 }

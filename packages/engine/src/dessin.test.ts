@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COUCHE, FORME, NB_COUCHES } from './contrat.js';
+import { BIT, COUCHE, FORME, NB_COUCHES } from './contrat.js';
 import { NB_BANDES_CIEL, NB_PLANS, decalPlanX } from './fond.js';
 import { camXPartie, creerPartie, pas } from './pas.js';
 import { cameraYPx } from './camera.js';
@@ -463,5 +463,68 @@ describe('les canaux ne mentent pas', () => {
     construireListe(p, l);
     expect(p.mots).toEqual(monde);
     expect(p.joueurs.mots).toEqual(joueurs);
+  });
+});
+
+// ─── Le HUD ─────────────────────────────────────────────────────────────────
+
+describe('interfaceJoueur — le HUD (P1 : indigent)', () => {
+  const DROITE = Int32Array.of(1 << BIT.droite, 0);
+
+  /** Les quads de la couche interface, tels quels. */
+  function quadsInterface(l: ReturnType<typeof creerListeDessin>): number[] {
+    const [debut, fin] = bornes(l, COUCHE.interface);
+    const out: number[] = [];
+    for (let i = debut; i < fin; i += 1) if (l.forme[i] === FORME.quad) out.push(i);
+    return out;
+  }
+
+  /** Les témoins de grenade : petits (moins de 4 px) et jaunes. */
+  function temoinsGrenade(l: ReturnType<typeof creerListeDessin>): number {
+    return quadsInterface(l).filter(
+      (i) => l.couleur[i] === COULEUR.JAUNE && l.largeur[i]! < 4 && l.largeur[i] === l.hauteur[i],
+    ).length;
+  }
+
+  /** La barre pleine : le dernier quad de l'interface, large et bas. */
+  function largeurBarreProgression(l: ReturnType<typeof creerListeDessin>): number {
+    const quads = quadsInterface(l);
+    const i = quads[quads.length - 1]!;
+    expect(l.hauteur[i]!).toBeLessThan(4);
+    expect(l.y[i]!).toBeGreaterThan(HAUTEUR_ECRAN / 2);
+    return l.largeur[i]!;
+  }
+
+  it('dessine les grenades restantes, pas seulement les vies', () => {
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+    pas(p, RIEN);
+    construireListe(p, l);
+    // Dix à la reprise (`joueur.ts`) : dix témoins, en plus des trois vies.
+    expect(lire(p.joueurs, CHAMP.GRENADES, 0)).toBe(10);
+    expect(temoinsGrenade(l)).toBe(10);
+    expect(quadsInterface(l).length).toBeGreaterThanOrEqual(13);
+
+    ecrire(p.joueurs, CHAMP.GRENADES, 0, 4);
+    construireListe(p, l);
+    expect(temoinsGrenade(l)).toBe(4);
+  });
+
+  it('affiche une barre de progression qui avance avec la caméra', () => {
+    const p = creerPartie(PLAT, 1);
+    const l1 = creerListeDessin();
+    pas(p, RIEN);
+    construireListe(p, l1);
+    const largeur1 = largeurBarreProgression(l1);
+    expect(largeur1).toBeGreaterThanOrEqual(1);
+
+    for (let k = 0; k < 600; k += 1) pas(p, DROITE);
+    expect(camXPartie(p)).toBeGreaterThan(0);
+    const l2 = creerListeDessin();
+    construireListe(p, l2);
+    const largeur2 = largeurBarreProgression(l2);
+
+    expect(largeur2).toBeGreaterThan(largeur1);
+    expect(largeur2).toBeLessThanOrEqual(LARGEUR_ECRAN);
   });
 });
