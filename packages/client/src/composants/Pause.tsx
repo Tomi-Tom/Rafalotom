@@ -58,6 +58,8 @@ export interface ProprietesPause {
    * qu'une option absente.
    */
   readonly surCarte?: (() => void) | undefined;
+  /** Appelé au clic sur la sortie vers le hub, pour jouer le rideau de départ. */
+  readonly surDepart: () => void;
   /** Le volume partagé de la collection, entre 0 et 1. Zéro veut dire coupé. */
   readonly volume: number;
   readonly surVolume: (v: number) => void;
@@ -187,7 +189,11 @@ export function Pause(props: ProprietesPause): ReactElement {
                 le menu contextuel et l'adresse en bas de l'écran au survol. C'est
                 celui du cadre commun — même losange, même mot, même cartouche
                 à l'arrivée — et le paquet ne lui donne pas d'autre libellé. */}
-            <LienArcade id={ID_ARCADE} className="pause__choix pause__choix--sortie" />
+            <LienArcade
+              id={ID_ARCADE}
+              className="pause__choix pause__choix--sortie"
+              surDepart={props.surDepart}
+            />
             <p className="pause__pied">
               {props.auDoigt ? 'Le bouton ⏸ referme ce menu' : 'Échap referme ce menu'}
             </p>

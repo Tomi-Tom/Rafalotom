@@ -58,7 +58,7 @@
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { LienArcade, lireVolume, useVolume } from '@tombp/arcade';
+import { LienArcade, Rideau, lireVolume, useVolume } from '@tombp/arcade';
 
 import type { ListeDessin, Partie, Partition, VueCarte } from '@rafalotom/engine';
 import {
@@ -204,6 +204,15 @@ export function App(): ReactElement {
    */
   const [bilan, setBilan] = useState<Bilan | null>(null);
   const [menu, setMenu] = useState(false);
+  /**
+   * Vrai dès qu'on a cliqué une sortie vers le hub.
+   *
+   * Le rideau de fermeture **reste** ensuite, et ce n'est pas un oubli : le
+   * démonter rallumerait le jeu pendant que le navigateur charge le hub. Le
+   * lien reste un vrai lien, la navigation suit son cours derrière.
+   */
+  const [depart, setDepart] = useState(false);
+  const partir = useCallback(() => setDepart(true), []);
   /**
    * Le DOM n'a besoin que de savoir **si l'on est sur la carte**, pas de la
    * piloter : le curseur, la marche et le dessin vivent dans le moteur. Ce seul
@@ -664,6 +673,14 @@ export function App(): ReactElement {
 
   return (
     <div className="cadre">
+      {/*
+        La seconde moitié d'un geste commencé ailleurs : le hub finit par
+        écraser le tube, le jeu rouvre le point en ligne puis en plein écran.
+        Même durée, même courbe — 320 ms des deux côtés, sinon les deux moitiés
+        ne se rejoignent pas. Le rideau se retire tout seul à la fin.
+      */}
+      <Rideau sens="ouverture" />
+      {depart && <Rideau sens="fermeture" />}
       <div className="scene" ref={conteneur} />
       {/*
         L'hôte des commandes tactiles. Il est **après** la scène et avant les
@@ -723,6 +740,7 @@ export function App(): ReactElement {
           surAttribution={changerAttribution}
           surReprendre={basculerMenu}
           surCarte={surLaCarte ? undefined : retournerALaCarte}
+          surDepart={partir}
           volume={volume}
           surVolume={changerVolume}
         />
@@ -773,7 +791,7 @@ export function App(): ReactElement {
       <footer className="pied">
         {/* Le lien de retour du cadre commun : il rouvre le rack sur la cartouche
             du jeu, et c'est le même dans les onze jeux. */}
-        <LienArcade id={ID_ARCADE} />
+        <LienArcade id={ID_ARCADE} surDepart={partir} />
         <span className="pied__signature">
           fait par{' '}
           {/* Nouvel onglet : la partie n'a ni sauvegarde ni reprise, quitter la

@@ -13,6 +13,7 @@ function proprietes() {
     surCarte: vi.fn(),
     volume: 0.6,
     surVolume: vi.fn(),
+    surDepart: vi.fn(),
   };
 }
 

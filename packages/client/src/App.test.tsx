@@ -48,3 +48,24 @@ describe('App — le volume partagé (T16)', () => {
     expect(localStorage.getItem(`${IDENTIFIANT}.volume.bruitages`)).toBeNull();
   });
 });
+
+describe('App — le rideau, moitié d’un geste commencé par le hub (T18)', () => {
+  it('monte derrière un rideau en ouverture', () => {
+    render(<App />);
+    // Le crochet du paquet est `data-testid`, pas l'attribut `data-transition`
+    // que le plan supposait : l'API réelle fait autorité.
+    const rideau = screen.getByTestId('arcade-rideau');
+    expect(rideau).toHaveClass('arcade-rideau--ouverture');
+  });
+
+  it('ferme le rideau quand on part vers l’arcade', async () => {
+    const utilisateur = userEvent.setup();
+    render(<App />);
+    // Le rideau d'arrivée s'efface au bout de ses 320 ms ; on n'attend pas, on
+    // regarde les classes — deux rideaux de sens contraire ne se confondent pas.
+    const lien = screen.getByRole('link', { name: /arcade/i });
+    await utilisateur.click(lien);
+    const rideaux = screen.getAllByTestId('arcade-rideau');
+    expect(rideaux.some((r) => r.classList.contains('arcade-rideau--fermeture'))).toBe(true);
+  });
+});
