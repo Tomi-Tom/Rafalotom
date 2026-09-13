@@ -91,3 +91,12 @@ un défaut du moteur, pas du réglage de personnage ; aucune constante de
 2. **Le fantassin de droite du verrou 1 du couloir-02 meurt dans le trou.** Il
    ne peut pas faire autrement : tout X derrière le cadre est au-delà de
    `[1900, 1948]`. La vague se vide, mais le joueur ne l'a pas combattu.
+
+**La durée d'une partie, mesurée (tâche 19).** Le robot met **115,3 s** pour
+les trois couloirs enchaînés, graine 1 (42,6 + 38,4 + 34,3), contre une cible
+humaine de 180 à 300 s. Aucun réglage touché : le robot est un plancher, pas
+une mesure du temps humain — il ne meurt pas, n'hésite pas, ignore ce qui ne
+tient pas un verrou, et la marche pure vaut déjà 25 à 30 s par couloir depuis
+`MARCHE = 768`. Le hisser à 180 s par les grâces demanderait une minute de
+silence répartie sur six verrous. Ce qui reste à mesurer, c'est une partie
+manette en main, avec le chronomètre de la troisième passe.
