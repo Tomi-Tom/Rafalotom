@@ -53,3 +53,41 @@ essai. C'est la première passation du protocole manette en main.
    fantassin aussi. Aucun des deux ne peut atteindre l'autre. Ce n'est pas un
    blocage définitif — il suffit de revenir sur ses pas — mais on ne le devine
    pas, et c'est de la géométrie de niveau, pas du réglage.
+
+---
+
+## Passe n° 2 — 13/09/2026 — la géométrie des verrous, révélée par le robot
+
+**Contexte.** Aucun test ne faisait jouer un niveau jusqu'au bout
+(`docs/refonte/plan.md`, tâche 4). Le robot réactif de `traversee.test.ts` —
+il court, saute ce qui le bloque, se plante et tire à plat, rien d'autre —
+s'est arrêté trois fois, aux trois premiers verrous des couloirs 02 et 03 et
+au second verrou du couloir-03. Chaque arrêt est de la géométrie de niveau ou
+un défaut du moteur, pas du réglage de personnage ; aucune constante de
+`joueur.ts` ou d'`ennemis.ts` ne bouge ici.
+
+| Date | Passe | Poste | Paramètre | Avant | Après | La phrase de ressenti qui l'a motivé |
+|---|---|---|---|---|---|---|
+| 2026-09-13 | 2 | niveau | `couloir-02` bloc du verrou 1 | `[1620, 88, 52, 32]` | `[1620, 104, 52, 16]` | « le robot meurt trois fois au même endroit sans jamais toucher personne » — en fait il vide ses dix grenades et reste planté à 108 px, ses balles au sol s'écrasant dans les deux tuiles du perchoir. Même défaut que le verrou 1 du couloir-01, même correctif |
+| 2026-09-13 | 2 | niveau | `couloir-02` guetteur maître du verrou 1 | `y: 88` | `y: 104` | descend avec son perchoir |
+| 2026-09-13 | 2 | niveau | `couloir-03` bloc du verrou 1 | `[1800, 88, 56, 32]` | `[1680, 104, 56, 16]` | le perchoir commençait **au bord droit de l'arène** (`camera: 1480`, cadre jusqu'à 1800) : le maître naissait derrière le mur invisible. Ramené de 120 px dans l'arène, et à une tuile pour la même raison qu'au-dessus |
+| 2026-09-13 | 2 | niveau | `couloir-03` guetteur maître du verrou 1 | `x: 1820, y: 88` | `x: 1700, y: 104` | suit son perchoir |
+| 2026-09-13 | 2 | niveau | `couloir-03` verrou 2, 2ᵉ vague, fantassin de droite | `"+80"` | `"+60"` | il naissait à x 2900, sur la marche basse (sol 144) qui suit l'arène (sol 120) : un ennemi ne saute pas, il ne remontait jamais le rebord, et le joueur ne pouvait pas sortir le chercher. La vague ne se vidait jamais |
+| 2026-09-13 | 2 | moteur | `avancerEnnemis` — le vide sous la carte | tue le joueur seulement | tue aussi l'ennemi | au verrou 1 du couloir-02 le fantassin de droite naît juste après le trou `[1900, 1948]` et y tombe en venant ; il tombait indéfiniment, hors de portée, et tenait sa vague. Il rend maintenant sa place, comme le joueur (`dansLeVide`) |
+
+**Ce que les tests ont dû suivre :** rien. Les deux sommes d'or de
+`pas.test.ts` ne jouent que le couloir-01, qui ne bouge pas.
+
+**Ce qui reste ouvert :**
+
+1. **La grenade n'atteint rien de ce qu'on lui montre.** La mèche dure 90
+   images et rien ne freine la grenade au sol : lancée à plat, elle explose à
+   315 px, cinq fois plus loin que la « portée » de 108 px de la table, qui
+   n'est que son premier point de chute. Le robot ne la lance donc pas, et
+   les perchoirs de deux tuiles des seconds verrous (couloir-02 `[3560, 56]`,
+   couloir-03 `[2700, 88]`) ne se prennent qu'en grimpant dessus. C'est du
+   réglage de `tir.ts` (un frottement au sol, ou une mèche plus courte), à
+   passer manette en main, pas dans un test.
+2. **Le fantassin de droite du verrou 1 du couloir-02 meurt dans le trou.** Il
+   ne peut pas faire autrement : tout X derrière le cadre est au-delà de
+   `[1900, 1948]`. La vague se vide, mais le joueur ne l'a pas combattu.

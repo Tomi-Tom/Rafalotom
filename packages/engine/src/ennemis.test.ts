@@ -481,6 +481,31 @@ describe('le fantassin', () => {
     image(m, d);
     expect(m.c.genre[i]).toBe(GENRE.LIBRE);
   });
+
+  it('libère son emplacement quand il tombe dans le vide (P0 : un verrou qui ne se rouvre jamais)', () => {
+    // Le bas de la carte est mortel pour le joueur depuis `dansLeVide` ; il ne
+    // l'était pas pour un ennemi, qui tombait indéfiniment tout en tenant le
+    // verrou de sa vague. On le pose sous la dernière rangée de tuiles, en
+    // chute : à l'image suivante l'emplacement est rendu.
+    const { m, d } = scene();
+    joueur(m, 100);
+    const i = ennemi(m, ARCHETYPE.FANTASSIN, 200);
+    m.c.drapeaux[i] = m.c.drapeaux[i]! & ~DRAPEAU.AU_SOL;
+    m.c.y[i] = fx(d.hauteurTuiles * 16);
+    image(m, d);
+    expect(m.c.genre[i]).toBe(GENRE.LIBRE);
+  });
+
+  it('ne meurt pas d’être en l’air au-dessus de la carte : seul le vide du bas tue', () => {
+    const { m, d } = scene();
+    joueur(m, 100);
+    const i = ennemi(m, ARCHETYPE.FANTASSIN, 200);
+    m.c.drapeaux[i] = m.c.drapeaux[i]! & ~DRAPEAU.AU_SOL;
+    m.c.y[i] = fx(SOL_PX - 40);
+    image(m, d);
+    expect(m.c.genre[i]).toBe(GENRE.ENNEMI);
+    expect(m.c.etat[i]).not.toBe(etatMortDe(ARCHETYPE.FANTASSIN));
+  });
 });
 
 // ─── Le guetteur ────────────────────────────────────────────────────────────

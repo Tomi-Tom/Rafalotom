@@ -59,7 +59,7 @@ import { fmul } from './fixe.js';
 import { GRAVITE_MONTEE } from './joueur.js';
 // La file de sortie, et la dose de secousse d'une chute d'ennemi. `impact.ts`
 // n'importe rien d'ici : le sens unique vaut cycle évité.
-import { pousserAuCadre, TRAUMA_GROS_ENNEMI } from './impact.js';
+import { dansLeVide, pousserAuCadre, TRAUMA_GROS_ENNEMI } from './impact.js';
 import { ETAT_IMPACT_DECOR, deplacerActeur, deplacerProjectile } from './physique.js';
 import { doitPenser } from './pensee.js';
 import { poseNommee } from './pose.js';
@@ -1026,6 +1026,21 @@ export function avancerEnnemis(
     const purge = parametre(a, difficulte, c.variante[i]!, PARAM.PURGE);
     const x = c.x[i]! >> SUB;
     if (x < camGauchePx - purge || x > camGauchePx + LARGEUR_ECRAN + purge) {
+      c.drapeaux[i] = c.drapeaux[i]! | DRAPEAU.MORT;
+      continue;
+    }
+    // **Le vide sous la carte tue aussi les ennemis.** La purge ci-dessus ne
+    // regarde que l'abscisse : un fantassin qui marchait vers le joueur et
+    // tombait dans un trou continuait de tomber, à seize pixels par image,
+    // indéfiniment — hors de portée de toute balle, et toujours compté debout
+    // par `vivantsDeLaVague`. Au verrou 1 du couloir-02, le premier fantassin
+    // naît à quatre-vingts pixels derrière le cadre, juste après le trou
+    // `[1900, 1948]`, et le traverse en venant : la vague ne se vidait jamais,
+    // le maître ne naissait jamais, le verrou ne s'ouvrait jamais. C'est le
+    // même défaut que `dansLeVide` a corrigé pour le joueur, du même côté de la
+    // même règle de `decor.ts` — « vide mortel en bas » —, et il se lit ici,
+    // dans le seul pas qui sache qu'un ennemi est tombé.
+    if (dansLeVide(m, d, i)) {
       c.drapeaux[i] = c.drapeaux[i]! | DRAPEAU.MORT;
       continue;
     }
