@@ -19,7 +19,8 @@
     "check:nom": "node scripts/check-nom.mjs",
     "check:tick": "node scripts/check-tick.mjs",
     "check:poids": "node scripts/check-poids.mjs",
-    "check": "npm run typecheck && npm run check:purete && npm run check:transcendantes && npm run check:reglages && npm run check:nom && npm run test && npm run build && npm run check:poids"
+    "check:credits": "node scripts/check-credits.mjs",
+    "check": "npm run typecheck && npm run check:purete && npm run check:transcendantes && npm run check:reglages && npm run check:nom && npm run check:credits && npm run test && npm run build && npm run check:poids"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

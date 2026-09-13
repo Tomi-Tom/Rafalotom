@@ -28,10 +28,13 @@ de nature, pas de degré, et presque toutes les décisions techniques en découl
 | Frontière | Une liste de dessin **géométrique** entre la simulation et Pixi |
 | Résolution | 320×180, mise à l'échelle par multiples entiers |
 | Art | **Engendré par code** : pantin géométrique articulé, tables d'angles. Zéro fichier d'illustration |
-| Audio | Synthétisé en Web Audio. Zéro fichier de son |
+| Audio | Six bruitages synthétisés en Web Audio, plus une piste musicale CC0 (chargée seulement après le premier geste — voir CREDITS.md) |
 | Déterminisme | Tout l'état simulé dans un seul `Int32Array`, générateur pseudo-aléatoire compris |
 
-Zéro octet d'illustration et de son en réseau : tout est calculé au montage.
+Zéro octet d'illustration en réseau : tout le visuel est calculé au montage.
+Le son l'est presque tout entier — les six bruitages sont synthétisés — à
+l'exception d'une piste musicale sous licence libre, chargée en différé (voir
+CREDITS.md).
 
 ## Les paquets
 
