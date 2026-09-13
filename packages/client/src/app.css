@@ -171,6 +171,7 @@ body {
 .pause__choix {
   display: block;
   width: 100%;
+  min-height: 44px; /* loi n° 2 de docs/mobile.md — la cible tactile minimale */
   padding: 0.65rem 1rem;
   border: 1px solid rgb(148 176 194 / 35%);
   background: rgb(65 166 246 / 6%);
