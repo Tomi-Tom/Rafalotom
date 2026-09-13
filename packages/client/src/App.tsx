@@ -87,7 +87,6 @@ import {
   pas,
 } from '@rafalotom/engine';
 import { chargerNiveau, construireVue } from './ecrans';
-import { messageIssue } from './ecrans/mortMessage';
 import { appliquerAmbiance } from './rendu/palette';
 import {
   RANG_TERMINE,
@@ -111,6 +110,8 @@ import {
   oublierAttribution,
 } from './commandes';
 import { Pause } from './composants/Pause';
+import { EcranIssue } from './ecrans/EcranIssue';
+import { ID_ARCADE } from './identite';
 import { creerTactile, estTactile } from './tactile';
 import type { PeintreRendu } from './rendu/peintre';
 import { creerPeintre } from './rendu/peintre';
@@ -129,12 +130,17 @@ const camFinDe = (p: Partition): number => p.mesures.find((m) => m.fin === true)
  */
 const GRAINE = 1;
 
-/** Le numéro de série du jeu dans la collection : le fil du cadre commun. */
-export const ID_ARCADE = 'TBP-009';
-
 // ─── L'issue d'une partie ───────────────────────────────────────────────────
 
 type Issue = 'aucune' | 'perdu' | 'gagne';
+
+/** Ce que l'écran de fin a besoin de savoir du couloir qu'on vient de quitter. */
+interface Bilan {
+  /** Le numéro d'ordre du couloir, ou 0 si la partie n'a pas démarré par la carte. */
+  readonly couloir: number;
+  readonly camXPx: number;
+  readonly largeurCouloirPx: number;
+}
 
 /**
  * Deux écrans, et une seule transition dans chaque sens.
@@ -189,8 +195,14 @@ export function App(): ReactElement {
   const [son, setSon] = useState(false);
   const [portrait, setPortrait] = useState(false);
   const [issue, setIssue] = useState<Issue>('aucune');
-  /** Le titre du voile, fixé à l'instant où l'issue l'est : la position s'y lit. */
-  const [titreIssue, setTitreIssue] = useState('');
+  /**
+   * Le bilan du couloir, figé à l'instant où l'issue l'est.
+   *
+   * Trois nombres et non une phrase toute faite : l'écran de fin en tire son
+   * verdict, son chiffre et ses trois lignes, et il le fait seul — ce qui le
+   * rend montable en jsdom, ce que `App` n'est pas.
+   */
+  const [bilan, setBilan] = useState<Bilan | null>(null);
   const [menu, setMenu] = useState(false);
   /**
    * Le DOM n'a besoin que de savoir **si l'on est sur la carte**, pas de la
@@ -474,7 +486,11 @@ export function App(): ReactElement {
           if (finie === 'gagne') marquerVictoire();
           issueRef.current = finie;
           poserPause('issue', true);
-          setTitreIssue(messageIssue(finie, camXPartie(partie), partie.partition.decor.largeurPx));
+          setBilan({
+            couloir: ordreCourant,
+            camXPx: camXPartie(partie),
+            largeurCouloirPx: partie.partition.decor.largeurPx,
+          });
           setIssue(finie);
         }
       },
@@ -711,18 +727,20 @@ export function App(): ReactElement {
           surVolume={changerVolume}
         />
       )}
-      {issue !== 'aucune' && !portrait && (
-        <button type="button" className="voile" onClick={() => relancer.current?.()}>
-          <span className="voile__titre">{titreIssue}</span>
-          <span className="voile__ligne">
-            {/*
-              On repart par la carte, pas en relançant sur place : c'est là que
-              le couloir suivant vient de s'ouvrir, et c'est la seule façon de
-              le voir s'ouvrir.
-            */}
-            {auDoigt ? 'Touchez pour revenir à la carte' : 'Cliquez pour revenir à la carte'}
-          </span>
-        </button>
+      {/*
+        L'écran de fin du cadre commun, et non plus un voile entièrement
+        cliquable : REJOUER ramène à la carte, ARCADE rouvre le rack sur la
+        cartouche, PARTAGER copie le résultat. Trois portes au lieu d'une, et
+        les mêmes que dans les dix autres jeux.
+      */}
+      {issue !== 'aucune' && !portrait && bilan !== null && (
+        <EcranIssue
+          issue={issue}
+          couloir={bilan.couloir}
+          camXPx={bilan.camXPx}
+          largeurCouloirPx={bilan.largeurCouloirPx}
+          surRejouer={() => relancer.current?.()}
+        />
       )}
       {portrait && (
         <div className="voile voile--portrait">

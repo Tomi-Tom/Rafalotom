@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { LienArcade } from '@tombp/arcade';
 
+import { ID_ARCADE } from '../identite';
 import type { Action, Attribution, Emplacement } from '../commandes';
 import {
   ACTIONS,
@@ -61,9 +62,6 @@ export interface ProprietesPause {
   readonly volume: number;
   readonly surVolume: (v: number) => void;
 }
-
-/** Le numéro de série du jeu : le lien de sortie rouvre le rack sur sa cartouche. */
-const ID_ARCADE = 'TBP-009';
 
 /** Le curseur bouge par pas de 5 % : plus fin ne s'entend pas, plus gros saute. */
 const PAS_VOLUME = 0.05;

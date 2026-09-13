@@ -121,6 +121,28 @@ body {
   outline-offset: -6px;
 }
 
+/* ─── L'écran de fin du cadre commun ─────────────────────────────────────── */
+
+/*
+ * `<EcranFin>` est écrit pour occuper une page entière : `min-height: 100dvh`,
+ * sans position. Ici il vient **par-dessus** le canvas, comme les voiles, donc
+ * c'est au jeu de le poser — le paquet ne connaît pas la mise en page de ses
+ * hôtes, et c'est bien ainsi.
+ *
+ * `overflow-y: auto` parce que le gabarit empile un verdict, un gros chiffre,
+ * trois lignes et trois boutons : en paysage sur un téléphone, cela dépasse les
+ * 360 px de haut disponibles, et un écran de fin qu'on ne peut pas faire défiler
+ * cache le bouton REJOUER.
+ */
+.arcade-fin.fin {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: 0;
+  overflow-y: auto;
+  background: rgb(0 0 0 / 78%);
+}
+
 /* ─── Le menu de pause ───────────────────────────────────────────────────── */
 
 /*

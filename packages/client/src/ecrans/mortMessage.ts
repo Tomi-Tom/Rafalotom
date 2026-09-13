@@ -12,6 +12,19 @@ export function messageIssue(
   largeurCouloirPx: number,
 ): string {
   if (issue === 'gagne') return 'Couloir franchi';
-  const pct = largeurCouloirPx > 0 ? Math.min(99, Math.round((100 * camXPx) / largeurCouloirPx)) : 0;
-  return `Plus de vies — ${pct} % du couloir`;
+  return `Plus de vies — ${pourcentageParcouru(camXPx, largeurCouloirPx)} % du couloir`;
+}
+
+/**
+ * La part du couloir parcourue, en pour cent entiers.
+ *
+ * Plafonnée à 99 : on ne l'appelle que sur une mort, et « 100 % du couloir »
+ * suivi de « plus de vies » ferait croire à un bug plutôt qu'à un arrondi. Le
+ * plafond vit **ici** et non chez l'appelant, pour que le gros chiffre de
+ * l'écran de fin et la ligne qui l'explique ne puissent pas diverger d'une
+ * unité.
+ */
+export function pourcentageParcouru(camXPx: number, largeurCouloirPx: number): number {
+  if (largeurCouloirPx <= 0) return 0;
+  return Math.min(99, Math.max(0, Math.round((100 * camXPx) / largeurCouloirPx)));
 }
