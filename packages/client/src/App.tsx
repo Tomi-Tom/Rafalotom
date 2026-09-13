@@ -85,6 +85,7 @@ import {
   pas,
 } from '@rafalotom/engine';
 import { chargerNiveau, construireVue } from './ecrans';
+import { messageIssue } from './ecrans/mortMessage';
 import { appliquerAmbiance } from './rendu/palette';
 import {
   RANG_TERMINE,
@@ -190,6 +191,8 @@ export function App(): ReactElement {
   const [son, setSon] = useState(false);
   const [portrait, setPortrait] = useState(false);
   const [issue, setIssue] = useState<Issue>('aucune');
+  /** Le titre du voile, fixé à l'instant où l'issue l'est : la position s'y lit. */
+  const [titreIssue, setTitreIssue] = useState('');
   const [menu, setMenu] = useState(false);
   /**
    * Le DOM n'a besoin que de savoir **si l'on est sur la carte**, pas de la
@@ -463,6 +466,7 @@ export function App(): ReactElement {
           if (finie === 'gagne') marquerVictoire();
           issueRef.current = finie;
           poserPause('issue', true);
+          setTitreIssue(messageIssue(finie, camXPartie(partie), partie.partition.decor.largeurPx));
           setIssue(finie);
         }
       },
@@ -703,9 +707,7 @@ export function App(): ReactElement {
       )}
       {issue !== 'aucune' && !portrait && (
         <button type="button" className="voile" onClick={() => relancer.current?.()}>
-          <span className="voile__titre">
-            {issue === 'gagne' ? 'Couloir franchi' : 'Plus de vies'}
-          </span>
+          <span className="voile__titre">{titreIssue}</span>
           <span className="voile__ligne">
             {/*
               On repart par la carte, pas en relançant sur place : c'est là que
