@@ -7,13 +7,11 @@ import { defineConfig } from 'vitest/config';
  * jsdom, jest-dom, le démontage entre deux tests, et les doublures de
  * `matchMedia` et d'`AudioContext` que jsdom n'a pas.
  *
- * Deux ajouts, et deux seulement :
- * — `setup-tests.ts`, qui complète la doublure d'`AudioContext` des deux nœuds
- *   que la chaîne du jeu demande en plus (compresseur, panoramique) ;
- * — `@tombp/arcade` gardé **dans** le bundler. Son `dist` publié importe
- *   `'./fiches'` sans extension : Vite résout, le chargeur ESM de Node non, et
- *   vitest sort de lui-même tout ce qui vient de `node_modules`. À retirer le
- *   jour où le paquet publiera des imports complets.
+ * Un seul ajout : `setup-tests.ts`, qui complète la doublure d'`AudioContext`
+ * des deux nœuds que la chaîne du jeu demande en plus (compresseur,
+ * panoramique). Le `dist` de `@tombp/arcade` importe désormais avec extension
+ * (`0.1.1`) : vitest le charge comme n'importe quel autre paquet, plus besoin
+ * de le garder dans le bundler.
  */
 export default defineConfig(
   configVitestRendu({
@@ -21,7 +19,6 @@ export default defineConfig(
     server: { port: 5173 },
     test: {
       setupFiles: ['./src/setup-tests.ts'],
-      server: { deps: { inline: ['@tombp/arcade'] } },
     },
   }),
 );
