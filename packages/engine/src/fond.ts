@@ -180,6 +180,73 @@ export const CIEL: Int32Array = Int32Array.of(
   COULEUR.BRUME + NB_COULEURS,
 );
 
+// ─── La coulée : le seul mouvement permanent du cadre ───────────────────────
+
+/**
+ * Une nappe qui descend lentement derrière la parallaxe, sans jamais s'arrêter.
+ *
+ * C'est le premier des huit gestes de l'identité, et le seul qui joue quand
+ * personne ne fait rien. Le reproche du rapport tient en une phrase — « une nuit
+ * géométrique qui ne raconte ni matière, ni lieu, ni époque » — et une image
+ * rigoureusement fixe est ce qui la rend vraie : un joueur immobile regarde une
+ * capture d'écran. La nappe lui donne une fonderie qui coule.
+ *
+ * ─── Pourquoi une teinte d'entité a le droit d'être là ──────────────────────
+ *
+ * `fond.test.ts` interdit au ciel et aux plans toute teinte hors de la bande 1
+ * à 4, et pour une bonne raison : un pixel jaune de décor annulerait la seule
+ * information que le joueur obtient gratuitement dans un écran saturé de
+ * projectiles. La nappe emprunte pourtant la coulée, indice 11.
+ *
+ * Ce qui l'en sépare n'est pas la teinte mais le **palier**, et la séparation se
+ * mesure comme partout ailleurs dans ce dépôt — en luma. Aux paliers 15 et 17,
+ * la coulée tombe à 18,7 et 12,8 : sous le plafond du décor (25,1), et à plus de
+ * quarante points sous l'explosion à palier zéro (63,0). Un dégradé brun chaud
+ * ne se confond pas avec un souffle de grenade ; c'est le même argument que
+ * celui qui autorise deux bleus voisins dans les plans, appliqué à une autre
+ * teinte. Un test le tient, plutôt que la parole.
+ */
+
+/** Trois bandes : le voile, le cœur, le voile. Un dégradé coûte trois quads. */
+export const NB_BANDES_COULEE = 3;
+
+/** Douze pixels par bande, trente-six en tout : un cinquième de la hauteur. */
+export const HAUTEUR_COULEE = 12; // check-reglages: l'épaisseur d'une bande de fond en pixels d'écran, pas la hauteur du personnage
+
+/**
+ * Sept secondes pour traverser le cadre de haut en bas.
+ *
+ * Deux cent seize pixels — la hauteur plus l'épaisseur de la nappe — en quatre
+ * cent vingt images, soit trente et un pixels par seconde. Assez lent pour
+ * qu'on ne le suive pas des yeux, assez pour qu'on le voie en dix secondes
+ * d'arrêt. Plus vite, la nappe devient un objet ; plus lentement, elle
+ * redevient une image fixe.
+ */
+export const PERIODE_COULEE = 420; // check-reglages: une période d'animation de fond en images, pas une durée de vie d'entité
+
+/** Le cœur plus clair, les deux voiles plus sombres. Paliers, pas teintes. */
+export const COULEUR_COULEE: Int32Array = Int32Array.of(
+  COULEUR.ORANGE + NB_COULEURS * 17,
+  COULEUR.ORANGE + NB_COULEURS * 15,
+  COULEUR.ORANGE + NB_COULEURS * 17,
+);
+
+/** L'épaisseur totale de la nappe, voiles compris. */
+const EPAISSEUR_COULEE = NB_BANDES_COULEE * HAUTEUR_COULEE;
+
+/**
+ * L'ordonnée du haut de la nappe, pour une image donnée.
+ *
+ * Le cycle part **au-dessus** du cadre et finit dessous : le retour en haut ne
+ * se voit donc jamais, et la boucle n'a pas de saut. Arithmétique entière et
+ * aucune transcendante — `check:transcendantes` interdit `sin` dans le moteur,
+ * et il a raison : une sinusoïde ferait de la descente un va-et-vient.
+ */
+export function decalageCoulee(image: number): number {
+  const course = HAUTEUR_ECRAN + EPAISSEUR_COULEE;
+  return plancherDiv(modulo(image, PERIODE_COULEE) * course, PERIODE_COULEE) - EPAISSEUR_COULEE;
+}
+
 // ─── Le descripteur de niveau ───────────────────────────────────────────────
 
 /**

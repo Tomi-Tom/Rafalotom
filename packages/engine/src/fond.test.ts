@@ -12,7 +12,12 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_Y,
   CIEL,
+  COULEUR_COULEE,
   COULEUR_PLAN,
+  HAUTEUR_COULEE,
+  NB_BANDES_COULEE,
+  PERIODE_COULEE,
+  decalageCoulee,
   FACTEUR_X,
   FACTEUR_Y,
   FOND_DEFAUT,
@@ -258,6 +263,44 @@ describe('la forme de chaque plan', () => {
     const solEcran = 144 - (192 - HAUTEUR_ECRAN);
     for (let p = 0; p < NB_PLANS; p += 1) {
       expect(BASE_Y[p]!, `plan ${p}`).toBeLessThan(solEcran);
+    }
+  });
+});
+
+describe('la coulée (geste 1, identité D)', () => {
+  it('descend en continu : deux images différentes ne la posent pas au même endroit', () => {
+    // Le seul mouvement permanent du cadre. Sans lui, un joueur immobile voit
+    // une image parfaitement fixe — ce qui est précisément le reproche du
+    // rapport : « une nuit géométrique qui ne raconte ni matière, ni lieu ».
+    expect(decalageCoulee(60)).not.toBe(decalageCoulee(0));
+    expect(decalageCoulee(120)).toBeGreaterThan(decalageCoulee(60));
+  });
+
+  it('ne dépend que du numéro d’image, et boucle sans saut visible', () => {
+    // La période entière ramène la nappe où elle était : le cycle est fermé.
+    expect(decalageCoulee(PERIODE_COULEE)).toBe(decalageCoulee(0));
+    // Et aux deux extrémités du cycle, elle est **hors** du cadre : le retour
+    // en haut ne se voit pas, parce qu'il se fait au-dessus de la première ligne.
+    const epaisseur = NB_BANDES_COULEE * HAUTEUR_COULEE;
+    expect(decalageCoulee(0) + epaisseur).toBeLessThanOrEqual(0);
+    expect(decalageCoulee(PERIODE_COULEE - 1)).toBeGreaterThanOrEqual(HAUTEUR_ECRAN - 1);
+  });
+
+  it('reste du décor : sous le plafond, et vingt points sous l’explosion', () => {
+    // La nappe emprunte la teinte de la coulée, qui est une teinte d'entité.
+    // C'est le **palier** qui l'en sépare, et la séparation se mesure : elle
+    // reste sous le plafond du décor, et l'explosion à palier zéro la dépasse
+    // des vingt points qui séparent partout une entité de son fond.
+    let plafond = 0;
+    for (let i = COULEUR.NUIT; i <= COULEUR.BRUME; i += 1) {
+      if (LUMA[i]! > plafond) plafond = LUMA[i]!;
+    }
+    for (let b = 0; b < NB_BANDES_COULEE; b += 1) {
+      expect(lumaPalier(COULEUR_COULEE[b]!), `bande ${b}`).toBeLessThanOrEqual(plafond);
+      expect(
+        LUMA[COULEUR.ORANGE]! - lumaPalier(COULEUR_COULEE[b]!),
+        `bande ${b} contre l’explosion`,
+      ).toBeGreaterThanOrEqual(SEUIL_ECART);
     }
   });
 });

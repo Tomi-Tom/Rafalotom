@@ -69,14 +69,18 @@ import { enFlash, joueurEnFlash } from './impact.js';
 import {
   BASE_Y,
   CIEL,
+  COULEUR_COULEE,
   COULEUR_PLAN,
   FOND_DEFAUT,
   HAUTEUR_BANDE,
+  HAUTEUR_COULEE,
   LARGEUR,
   NB_BANDES_CIEL,
+  NB_BANDES_COULEE,
   NB_PLANS,
   PERIODE,
   PLAN_MASSE,
+  decalageCoulee,
   decalPlanX,
   decalPlanY,
   hauteurColonne,
@@ -510,12 +514,25 @@ function decor(l: ListeDessin, d: Decor, camXPx: number, camYPx: number): void {
  * cadre — luma 9,1 au zénith, 35,4 à l'horizon : la lumière s'accumule en bas,
  * comme dans un ciel réel.
  */
-function ciel(l: ListeDessin): void {
+function ciel(l: ListeDessin, image: number): void {
   for (let b = 0; b < NB_BANDES_CIEL; b += 1) {
     emettre(
       l, FORME.quad,
       0, b * HAUTEUR_BANDE, LARGEUR_ECRAN, HAUTEUR_BANDE, 0, CIEL[b]!,
     );
+  }
+
+  // La coulée, par-dessus le gradient et sous les cinq plans : elle descend, et
+  // la parallaxe passe devant. Les bandes sont découpées au cadre plutôt
+  // qu'émises telles quelles — un quad qui sort de 320×180 est un quad que le
+  // reste du dépôt ne tolère nulle part.
+  const y0 = decalageCoulee(image);
+  for (let b = 0; b < NB_BANDES_COULEE; b += 1) {
+    const y = y0 + b * HAUTEUR_COULEE;
+    const haut = y < 0 ? 0 : y;
+    const bas = y + HAUTEUR_COULEE > HAUTEUR_ECRAN ? HAUTEUR_ECRAN : y + HAUTEUR_COULEE;
+    if (bas <= haut) continue;
+    emettre(l, FORME.quad, 0, haut, LARGEUR_ECRAN, bas - haut, 0, COULEUR_COULEE[b]!);
   }
 }
 
@@ -670,7 +687,7 @@ export function construireListe(p: Partie, l: ListeDessin): void {
 
   // 0 — le ciel : six bandes, en coordonnées écran, facteur zéro.
   l.debutCouche[COUCHE.ciel] = l.nb;
-  ciel(l);
+  ciel(l, image);
 
   // 1 à 3 — cinq plans dans trois couches. L'ordre d'émission *est* l'ordre de
   //         dessin : la borne ne sert qu'à poser le mode de fusion, rien

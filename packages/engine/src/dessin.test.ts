@@ -10,7 +10,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { BIT, COUCHE, FORME, NB_COUCHES } from './contrat.js';
-import { NB_BANDES_CIEL, NB_PLANS, decalPlanX } from './fond.js';
+import {
+  COULEUR_COULEE,
+  HAUTEUR_COULEE,
+  NB_BANDES_CIEL,
+  NB_BANDES_COULEE,
+  NB_PLANS,
+  decalPlanX,
+  decalageCoulee,
+} from './fond.js';
 import { camXPartie, creerPartie, pas } from './pas.js';
 import { cameraYPx } from './camera.js';
 import { COULEUR, NB_COULEURS } from './palette.js';
@@ -209,7 +217,11 @@ describe('l’ordre de dessin', () => {
     const l = creerListeDessin();
     construireListe(p, l);
 
+    // À l'image 0, la coulée du geste 1 est encore tout entière au-dessus de la
+    // première ligne : le ciel ne compte que ses six bandes. Le test suivant
+    // prend le relais pour les images où elle est dans le cadre.
     const [dc, fc] = bornes(l, COUCHE.ciel);
+    expect(p.s[SCA.numeroImage]!).toBe(0);
     expect(fc - dc).toBe(NB_BANDES_CIEL);
 
     let plans = 0;
@@ -222,6 +234,40 @@ describe('l’ordre de dessin', () => {
     // balises : le fond entier tient sous cinquante commandes.
     expect(plans).toBeGreaterThan(30);
     expect(plans).toBeLessThanOrEqual(50);
+  });
+
+  it('la coulée du geste 1 entre dans le ciel, et descend d’une image à l’autre', () => {
+    // `fond.test.ts` tient la fonction ; celui-ci tient le **branchement**.
+    // Sans lui, retirer `ciel(l, image)` de `construireListe` laisserait les
+    // trois tests de la coulée verts et le cadre parfaitement immobile.
+    const p = creerPartie(PLAT, 1);
+    const l = creerListeDessin();
+
+    // Deux cents images : la nappe est alors tout entière dans le cadre — haut
+    // à la ligne 66, bas à la 102 sur 180 — donc aucune de ses trois bandes
+    // n'est découpée au cadre et le compte est franc.
+    for (let n = 0; n < 200; n += 1) pas(p, RIEN);
+    construireListe(p, l);
+    const [dc, fc] = bornes(l, COUCHE.ciel);
+    expect(fc - dc).toBe(NB_BANDES_CIEL + NB_BANDES_COULEE);
+
+    // Les trois bandes viennent après les six du gradient : le dégradé du ciel
+    // reste dessous, la nappe passe par-dessus, et les plans par-dessus elle.
+    for (let b = 0; b < NB_BANDES_COULEE; b += 1) {
+      const k = dc + NB_BANDES_CIEL + b;
+      expect(l.couleur[k]!, `bande ${b}`).toBe(COULEUR_COULEE[b]!);
+      expect(l.hauteur[k]!, `bande ${b}`).toBe(HAUTEUR_COULEE);
+      expect(l.largeur[k]!, `bande ${b}`).toBe(LARGEUR_ECRAN);
+      expect(l.y[k]!, `bande ${b}`).toBe(decalageCoulee(200) + b * HAUTEUR_COULEE);
+    }
+
+    // Soixante images plus tard, la même nappe est plus bas. C'est la seule
+    // chose qui bouge ici : la manette est restée à zéro tout du long.
+    const hautAvant = l.y[dc + NB_BANDES_CIEL]!;
+    for (let n = 0; n < 60; n += 1) pas(p, RIEN);
+    construireListe(p, l);
+    const [dc2] = bornes(l, COUCHE.ciel);
+    expect(l.y[dc2 + NB_BANDES_CIEL]!).toBeGreaterThan(hautAvant);
   });
 
   it('fait glisser chaque plan à sa propre vitesse, et aucun aussi vite que le sol', () => {
