@@ -26,6 +26,13 @@ import { CHAMP, ETAT, ecrire, entiteDe, lire } from './joueur.js';
 import { GENRE, SCA, creerEntite, indexDe } from './entites.js';
 import { ARCHETYPE, creerEnnemi, ETAT_FANTASSIN } from './ennemis.js';
 import { GEL_TOUCHE, SILHOUETTE } from './combat.js';
+import {
+  PHASE_CROISSANCE_SOUFFLE,
+  PHASE_HALO_SOUFFLE,
+  RAYON_SOUFFLE,
+  VIE_SOUFFLE,
+  emettreSouffle,
+} from './tir.js';
 import { geler, RALLONGE_FLASH } from './impact.js';
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, SUB, UN } from './reglages.js';
 import {
@@ -490,6 +497,90 @@ describe('ce que la liste dit du jeu', () => {
     // de jeu écrite dans `pose.ts` et non un oubli d'émission.
     expect(fin - debut).toBeGreaterThan(0);
     expect(lire(p.joueurs, CHAMP.VIES, 0)).toBe(0);
+  });
+});
+
+describe('le souffle — geste 2, l’anneau de chaleur', () => {
+  /** Les commandes de la couche des effets, dans l'ordre d'émission. */
+  function effets(p: ReturnType<typeof creerPartie>, l: ReturnType<typeof creerListeDessin>) {
+    construireListe(p, l);
+    const [debut, fin] = bornes(l, COUCHE.effets);
+    const sortie = [];
+    for (let k = debut; k < fin; k += 1) {
+      sortie.push({
+        forme: l.forme[k]!, largeur: l.largeur[k]!, couleur: l.couleur[k]!, alpha: l.alpha[k]!,
+        x: l.x[k]!, y: l.y[k]!,
+      });
+    }
+    return sortie;
+  }
+
+  /** Un souffle né à l'image même, posé au milieu du cadre. */
+  function souffle() {
+    const p = creerPartie(PLAT, 1);
+    const k = emettreSouffle(p, 160 * UN, 120 * UN);
+    expect(k).toBeGreaterThanOrEqual(0);
+    return { p, l: creerListeDessin(), k };
+  }
+
+  it('grandit d’image en image pendant la croissance, à partir d’un disque visible', () => {
+    // Le rendu d'avant émettait la **boîte de collision**, à taille fixe : une
+    // pastille de 64 px qui apparaît et disparaît d'un bloc. Un souffle qui ne
+    // grandit pas ne dit pas qu'il pousse.
+    const { p, l, k } = souffle();
+    let precedent = 0;
+    for (let age = 0; age < PHASE_CROISSANCE_SOUFFLE; age += 1) {
+      p.c.minuterie[k] = VIE_SOUFFLE - age;
+      const e = effets(p, l);
+      expect(e.length, `âge ${age}`).toBe(1);
+      expect(e[0]!.forme, `âge ${age}`).toBe(FORME.disque);
+      expect(e[0]!.largeur, `âge ${age}`).toBeGreaterThan(precedent);
+      expect(e[0]!.alpha, `âge ${age}`).toBe(255);
+      precedent = e[0]!.largeur;
+    }
+    // À la dernière image de croissance, le souffle a la taille de sa boîte.
+    expect(precedent).toBe(2 * (RAYON_SOUFFLE >> SUB));
+  });
+
+  it('reste au maximum pendant le halo, et s’y éteint sans jamais disparaître d’un bloc', () => {
+    const { p, l, k } = souffle();
+    const plein = 2 * (RAYON_SOUFFLE >> SUB);
+    let precedent = 256;
+    for (let age = PHASE_CROISSANCE_SOUFFLE; age < VIE_SOUFFLE; age += 1) {
+      p.c.minuterie[k] = VIE_SOUFFLE - age;
+      const e = effets(p, l);
+      expect(e.length, `âge ${age}`).toBe(1);
+      expect(e[0]!.largeur, `âge ${age}`).toBe(plein);
+      expect(e[0]!.alpha, `âge ${age}`).toBeLessThan(precedent);
+      expect(e[0]!.alpha, `âge ${age}`).toBeGreaterThan(0);
+      precedent = e[0]!.alpha;
+    }
+    // Vingt images plus tard, il ne reste presque rien : l'extinction se voit.
+    expect(precedent).toBeLessThan(255 / PHASE_HALO_SOUFFLE + 1);
+  });
+
+  it('passe de l’étincelle à la coulée quand la croissance s’arrête', () => {
+    // Deux couleurs, et c'est tout l'anneau : le cœur jaune de la première
+    // demi-seconde, la nappe orange qui lui survit. Le rapport ne voyait que de
+    // l'orange, sur une seule image.
+    const { p, l, k } = souffle();
+    p.c.minuterie[k] = VIE_SOUFFLE - (PHASE_CROISSANCE_SOUFFLE - 1);
+    expect(effets(p, l)[0]!.couleur).toBe(COULEUR.JAUNE);
+    p.c.minuterie[k] = VIE_SOUFFLE - PHASE_CROISSANCE_SOUFFLE;
+    expect(effets(p, l)[0]!.couleur).toBe(COULEUR.ORANGE);
+  });
+
+  it('reste centré sur l’explosion pendant qu’il grandit', () => {
+    // Un disque qui grandit par son coin haut-gauche part en diagonale ; le
+    // souffle sort du point d'impact, et y reste.
+    const { p, l, k } = souffle();
+    const centres = new Set<string>(); // check-purete: un ensemble de chaînes dans un test, hors de toute simulation
+    for (let age = 0; age < VIE_SOUFFLE; age += 1) {
+      p.c.minuterie[k] = VIE_SOUFFLE - age;
+      const e = effets(p, l)[0]!;
+      centres.add(`${e.x + (e.largeur >> 1)},${e.y + (e.largeur >> 1)}`);
+    }
+    expect(centres.size).toBe(1);
   });
 });
 

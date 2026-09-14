@@ -52,6 +52,8 @@ import {
   MECHE_GRENADE,
   pasProjectiles,
   pasTir,
+  PHASE_CROISSANCE_SOUFFLE,
+  PHASE_HALO_SOUFFLE,
   RAYON_SOUFFLE,
   VIE_SOUFFLE,
   rebond,
@@ -478,10 +480,19 @@ describe('la grenade', () => {
     expect(compter(s.m, GENRE.SOUFFLE)).toBe(1);
   });
 
+  it('grandit sur huit images puis laisse un halo qui décroît sur vingt (geste 2)', () => {
+    // La tâche 5 avait porté la mèche visible de 1 à 10 images pour que l'arme
+    // se voie ; elle ne la mettait pas en scène. Les deux phases du geste 2 sont
+    // ici, en images, et le rendu les lit — il ne les redécoupe pas.
+    expect(PHASE_CROISSANCE_SOUFFLE).toBe(8);
+    expect(PHASE_HALO_SOUFFLE).toBe(20);
+    expect(VIE_SOUFFLE).toBe(PHASE_CROISSANCE_SOUFFLE + PHASE_HALO_SOUFFLE);
+  });
+
   it('le souffle vit exactement VIE_SOUFFLE images, quel que soit son emplacement', () => {
     // Le souffle naît après la passe des projectiles : son index dans le
     // bassin — avant ou après celui de la grenade — ne change plus sa durée.
-    expect(VIE_SOUFFLE).toBe(10);
+    expect(VIE_SOUFFLE).toBe(28);
     const s = plaine();
     stabiliser(s);
     image(s, mot(GRENADE, GRENADE));

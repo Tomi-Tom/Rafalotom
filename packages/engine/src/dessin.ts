@@ -106,7 +106,13 @@ import {
   cinematique,
   type Squelette,
 } from './silhouette.js';
-import { AMORCE_LANCER } from './tir.js';
+import {
+  AMORCE_LANCER,
+  PHASE_CROISSANCE_SOUFFLE,
+  PHASE_HALO_SOUFFLE,
+  RAYON_SOUFFLE,
+  VIE_SOUFFLE,
+} from './tir.js';
 import {
   CADENCE_ACCROUPI,
   CADENCE_DEBOUT,
@@ -156,6 +162,12 @@ export function creerListeDessin(capacite: number = CAPACITE_DESSIN): ListeDessi
 
 /** Opaque : le seul usage de l'alpha est le clignotement, et il passe par l'omission. */
 const OPAQUE = 255;
+
+/**
+ * Le rayon plein du souffle, en pixels d'écran. Dérivé, jamais réécrit :
+ * `tir.ts` le tient en Q24.8 parce que la collision y travaille.
+ */
+const RAYON_SOUFFLE_ECRAN = RAYON_SOUFFLE >> SUB;
 
 /**
  * Une commande. `x` et `y` sont le **coin haut-gauche**, comme le veut le
@@ -408,6 +420,38 @@ function pastille(
   const y = ((yQ - camYQ) >> SUB) - (taille >> 1);
   if (!dansLeChamp(x, y)) return;
   emettre(l, FORME.quad, x, y, taille, taille, 0, couleur);
+}
+
+/**
+ * Un disque centré sur un point du monde, de rayon et d'opacité libres.
+ *
+ * `boite()` ne sait dessiner qu'une boîte de collision, c'est-à-dire une taille
+ * figée par la silhouette : elle ne peut pas faire grandir quoi que ce soit.
+ * Le souffle du geste 2 est le premier effet dont la taille est une fonction du
+ * temps, et non une table.
+ *
+ * L'opacité s'écrit après coup parce qu'`emettre()` pose l'opaque pour tout le
+ * monde — et seulement si la commande est effectivement entrée dans la liste :
+ * à la capacité, `emettre()` renonce sans rien incrémenter, et écrire l'alpha
+ * d'office écraserait celui de la dernière commande admise.
+ */
+function disque(
+  l: ListeDessin,
+  xQ: number,
+  yQ: number,
+  camXQ: number,
+  camYQ: number,
+  rayon: number,
+  couleur: number,
+  alpha: number,
+): void {
+  if (rayon <= 0) return;
+  const x = ((xQ - camXQ) >> SUB) - rayon;
+  const y = ((yQ - camYQ) >> SUB) - rayon;
+  if (!dansLeChamp(x, y)) return;
+  const avant = l.nb;
+  emettre(l, FORME.disque, x, y, 2 * rayon, 2 * rayon, 0, couleur);
+  if (l.nb > avant) l.alpha[avant] = alpha;
 }
 
 // ─── Le décor ───────────────────────────────────────────────────────────────
@@ -791,7 +835,29 @@ export function construireListe(p: Partie, l: ListeDessin): void {
   for (let i = 0; i < NB_ENTITES; i += 1) {
     const g = c.genre[i]!;
     if (g === GENRE.SOUFFLE) {
-      boite(l, FORME.disque, c.anim[i]!, HIT, c.x[i]!, c.y[i]!, 1, camXQ, camYQ, COULEUR.ORANGE);
+      // Geste 2 — l'anneau de chaleur. Le souffle émettait sa boîte de
+      // collision : soixante-quatre pixels d'orange qui apparaissent et
+      // disparaissent d'un bloc, ce que le rapport a vu comme « une pastille ».
+      // Il pousse maintenant en huit images, puis s'éteint en vingt.
+      //
+      // L'âge se lit à la minuterie, qui décroît : rien n'est stocké en plus
+      // dans l'entité, et le rendu reste une lecture pure.
+      const age = VIE_SOUFFLE - c.minuterie[i]!;
+      const pousse = age < PHASE_CROISSANCE_SOUFFLE;
+      const rayon = pousse
+        ? plancherDiv(RAYON_SOUFFLE_ECRAN * (age + 1), PHASE_CROISSANCE_SOUFFLE)
+        : RAYON_SOUFFLE_ECRAN;
+      // Le halo s'éteint sur ce qu'il lui reste à vivre : plein à la sortie de
+      // la croissance, presque rien à la dernière image. Il ne tombe jamais à
+      // zéro — une commande invisible est une commande à ne pas émettre, et
+      // c'est la minuterie qui décide de la fin, pas l'arrondi.
+      const alpha = pousse
+        ? OPAQUE
+        : plancherDiv(OPAQUE * c.minuterie[i]!, PHASE_HALO_SOUFFLE);
+      disque(
+        l, c.x[i]!, c.y[i]!, camXQ, camYQ, rayon,
+        pousse ? COULEUR.JAUNE : COULEUR.ORANGE, alpha,
+      );
     } else if (g === GENRE.DEBRIS) {
       pastille(l, c.x[i]!, c.y[i]!, camXQ, camYQ, TAILLE_DEBRIS, COULEUR.BRUME);
     }

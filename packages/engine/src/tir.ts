@@ -109,16 +109,33 @@ export const DEGAT_GRENADE = 10;
 export const RAYON_SOUFFLE = 32 * UN;
 
 /**
- * Dix images (167 ms) : assez pour qu'un joueur voie l'explosion qu'il vient
- * de déclencher. La version « anneau de chaleur » qui grandit puis décroît
- * (identité, tâche 27) remplacera cette valeur unique par une durée de vie
- * découpée en deux phases ; ce chiffre-ci est le minimum qui rend l'arme
- * visible, pas la mise en scène finale.
+ * Huit images (133 ms) de croissance : le disque part d'un huitième de sa
+ * taille et atteint `RAYON_SOUFFLE` à la dernière. C'est le temps qu'il faut
+ * pour qu'une poussée se lise comme une poussée — plus court, elle redevient
+ * une apparition ; plus long, la grenade paraît molle.
+ */
+export const PHASE_CROISSANCE_SOUFFLE = 8;
+
+/**
+ * Vingt images (333 ms) de halo : le disque ne bouge plus et s'éteint en
+ * opacité. C'est la trace de chaleur, pas l'explosion — elle ne doit plus
+ * attirer l'œil, seulement l'empêcher de croire que rien ne s'est passé.
+ */
+export const PHASE_HALO_SOUFFLE = 20;
+
+/**
+ * Vingt-huit images (467 ms) : la croissance plus le halo, et rien d'autre.
+ *
+ * C'était dix, valeur unique posée à la tâche 5 pour que l'arme se voie
+ * seulement — « l'explosion reste visible dix images au lieu d'une ». Le geste 2
+ * de l'identité la met en scène : la durée se découpe en deux phases, que le
+ * rendu lit sans les redécouper.
  *
  * Le souffle ne **frappe** qu'à sa première image, quoi qu'il vive : la
- * mèche vaut `VIE_SOUFFLE` en images visibles, jamais en coups portés.
+ * mèche vaut `VIE_SOUFFLE` en images visibles, jamais en coups portés. Passer
+ * de dix à vingt-huit n'ajoute donc pas un point de dégât.
  */
-export const VIE_SOUFFLE = 10;
+export const VIE_SOUFFLE = PHASE_CROISSANCE_SOUFFLE + PHASE_HALO_SOUFFLE;
 
 /** Huit images d'amorce, **déplacement conservé** : le lancer ne cloue jamais. */
 export const AMORCE_LANCER = 8;
@@ -316,8 +333,8 @@ export function emettreGrenade(m: Monde, jo: Joueurs, j: number, orientation: nu
 }
 
 /**
- * Le souffle : une boîte de 64 px qui frappe une image, se voit dix, et
- * n'appartient à personne.
+ * Le souffle : une boîte de 64 px qui frappe une image, se voit vingt-huit,
+ * et n'appartient à personne.
  *
  * `proprietaire` reste nul **exprès**. Sa propre grenade tue son lanceur, et
  * c'est le contrat du genre : sans cela, la grenade devient une arme sans

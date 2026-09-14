@@ -489,7 +489,21 @@ function rejouerChaos(nbPas: number, instantaneAu: number): {
  * suivait celui de la grenade et que la même passe le vieillissait à sa
  * naissance). Une entité de plus pendant dix images, c'est de l'état.
  */
-const SOMME_OR_10K = 0x824f1723;
+/*
+ * **Regelée le 14/09 (refonte, vague 2, tâche 25) : `0x824f1723` →
+ * `0x712550b6`, geste 2 de l'identité.** `VIE_SOUFFLE` 10 → 28, et lui seul :
+ * la durée de vie du souffle se découpe en huit images de croissance et vingt
+ * de halo (`PHASE_CROISSANCE_SOUFFLE` + `PHASE_HALO_SOUFFLE`). Le souffle vit
+ * donc dix-huit images de plus dans le bassin, et une entité vivante est de
+ * l'état.
+ *
+ * Vérifié dans l'autre sens, comme les quatre fois précédentes : en remettant
+ * `VIE_SOUFFLE = 10` et rien d'autre, `0x824f1723` revient au bit près. Le
+ * reste de la tâche — le disque qui grandit, la couleur qui passe de
+ * l'étincelle à la coulée, l'opacité qui décroît — vit entièrement dans
+ * `dessin.ts`, qui est une lecture pure et n'a jamais rien à dire à l'empreinte.
+ */
+const SOMME_OR_10K = 0x712550b6;
 
 /**
  * Le délai des tests de calcul long. Vingt mille pas de simulation tiennent en
