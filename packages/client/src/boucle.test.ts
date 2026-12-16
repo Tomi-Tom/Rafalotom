@@ -46,8 +46,16 @@ function fauxNavigateur(): Faux {
     },
   });
 
-  const anciens = { ...globalThis } as Record<string, unknown>;
-  const g = globalThis as unknown as Record<string, unknown>;
+  // Sous jsdom, `window` et `document` sont des accesseurs sans setter : on
+  // les redéfinit, et on remet les descripteurs d'origine en partant.
+  const CLEFS = ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
+  const anciens = new Map(CLEFS.map((clef) => [clef, Object.getOwnPropertyDescriptor(globalThis, clef)]));
+  const g = new Proxy({} as Record<string, unknown>, {
+    set(_cible, clef, valeur) {
+      Object.defineProperty(globalThis, clef, { value: valeur, configurable: true, writable: true });
+      return true;
+    },
+  });
   g['window'] = poser('window');
   g['document'] = {
     ...poser('document'),
@@ -91,9 +99,9 @@ function fauxNavigateur(): Faux {
       etat.focalise = v;
     },
     restaurer(): void {
-      for (const clef of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame']) {
-        if (clef in anciens) g[clef] = anciens[clef];
-        else delete g[clef];
+      for (const [clef, descripteur] of anciens) {
+        if (descripteur) Object.defineProperty(globalThis, clef, descripteur);
+        else delete (globalThis as Record<string, unknown>)[clef];
       }
     },
   };
